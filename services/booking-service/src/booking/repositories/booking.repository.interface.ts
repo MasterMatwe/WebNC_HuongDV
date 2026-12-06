@@ -1,0 +1,15 @@
+import { Booking, BookingStatus } from '@homestay/shared-types';
+
+export const BOOKING_REPOSITORY = Symbol('BOOKING_REPOSITORY');
+
+export interface IBookingRepository {
+  getDriverName(): string;
+  findById(id: string): Promise<Booking | null>;
+  findByGuestId(guestId: string): Promise<Booking[]>;
+  findByHostId(hostId: string): Promise<Booking[]>;
+  findActiveByHomestayId(homestayId: string): Promise<Booking[]>;
+  findAllActive(): Promise<Booking[]>;
+  create(booking: Booking): Promise<Booking>;
+  updateStatus(id: string, status: BookingStatus): Promise<Booking | null>;
+  count(): Promise<number>;
+}
