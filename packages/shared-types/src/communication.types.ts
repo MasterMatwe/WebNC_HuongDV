@@ -2,6 +2,8 @@ export type NotificationType =
   | 'BOOKING_CREATED'
   | 'BOOKING_CONFIRMED'
   | 'BOOKING_CANCELLED'
+  | 'PAYMENT_SUCCESS'
+  | 'PAYMENT_REFUNDED'
   | 'NEW_REVIEW'
   | 'REVIEW_REPLY'
   | 'NEW_MESSAGE'

@@ -64,8 +64,10 @@ export function getServiceRegistry(): RegisteredMicroservice[] {
     {
       key: 'payment',
       name: 'payment-service',
-      active: false,
-      description: 'Thanh toán VNPay/MoMo/Stripe, đặt cọc & đối soát doanh thu Host (Sắp triển khai)',
+      baseUrl: process.env.PAYMENT_SERVICE_URL || 'http://localhost:4007',
+      healthPath: '/health',
+      active: true,
+      description: 'Thanh toán VietQR, Ví điện tử (MoMo/VNPay Sandbox), Tiền mặt khi nhận phòng & Hoàn tiền tự động',
     },
   ];
 }

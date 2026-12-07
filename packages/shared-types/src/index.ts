@@ -5,3 +5,5 @@ export * from './homestay.types';
 export * from './booking.types';
 export * from './review.types';
 export * from './communication.types';
+export * from './payment.types';
+export * from './type-guards';

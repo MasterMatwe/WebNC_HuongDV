@@ -5,6 +5,7 @@ import {
   Get,
   Inject,
   Param,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -72,6 +73,26 @@ export class HomestayGatewayController {
         'x-user-id': req.user?.sub,
         'x-user-role': req.user?.role,
         'x-user-name': encodeHeaderValue(rawName),
+      },
+    });
+    return res.data;
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard)
+  async update(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() req: AuthenticatedRequest
+  ) {
+    const res = await this.proxyService.forward({
+      serviceKey: 'homestay',
+      path: `/homestays/${encodeURIComponent(id)}`,
+      method: 'PATCH',
+      body,
+      headers: {
+        'x-user-id': req.user?.sub,
+        'x-user-role': req.user?.role,
       },
     });
     return res.data;

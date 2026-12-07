@@ -13,6 +13,8 @@ import {
   Booking,
   BookingStatus,
   Homestay,
+  PaymentMethod,
+  PaymentStatus,
   PriceBreakdown,
 } from '@homestay/shared-types';
 import { CreateBookingInput } from '@homestay/shared-validation';
@@ -58,6 +60,8 @@ export class BookingService {
     process.env.HOMESTAY_SERVICE_URL || 'http://localhost:4002';
   private readonly commServiceUrl =
     process.env.COMMUNICATION_SERVICE_URL || 'http://localhost:4006';
+  private readonly paymentServiceUrl =
+    process.env.PAYMENT_SERVICE_URL || 'http://localhost:4007';
 
   constructor(
     @Inject(BOOKING_REPOSITORY) private readonly repo: IBookingRepository,
@@ -157,12 +161,14 @@ export class BookingService {
         hostId: homestay.hostId,
         guestId: guest.userId,
         guestName: guest.userName,
-        guestPhone: input.guestPhone?.trim() || undefined,
+        guestPhone: input.guestPhone.trim(),
         checkIn: input.checkIn,
         checkOut: input.checkOut,
+        checkInTime: input.checkInTime.trim(),
         guests: input.guests,
         note: input.note?.trim() || undefined,
         status: 'PENDING',
+        paymentStatus: 'UNPAID',
         pricing: this.calculatePricing(homestay, nights),
         createdAt: now,
         updatedAt: now,
@@ -177,7 +183,7 @@ export class BookingService {
         userId: saved.hostId,
         type: 'BOOKING_CREATED',
         title: `Đơn đặt phòng mới ${saved.bookingCode}`,
-        message: `${saved.guestName} vừa đặt ${saved.homestayTitle} (${formatIsoToDMY(saved.checkIn)} → ${formatIsoToDMY(saved.checkOut)}, ${saved.guests} khách).`,
+        message: `${saved.guestName} (${saved.guestPhone}) vừa đặt ${saved.homestayTitle} (${formatIsoToDMY(saved.checkIn)} lúc ${saved.checkInTime} → ${formatIsoToDMY(saved.checkOut)}, ${saved.guests} khách).`,
         link: '/bookings',
       });
 
@@ -191,6 +197,62 @@ export class BookingService {
 
   async listByHost(hostId: string): Promise<Booking[]> {
     return this.repo.findByHostId(hostId);
+  }
+
+  async getById(
+    bookingId: string,
+    actor?: { userId: string; role: string }
+  ): Promise<Booking> {
+    const booking = await this.repo.findById(bookingId);
+    if (!booking) {
+      throw new NotFoundException('Không tìm thấy đơn đặt phòng này');
+    }
+
+    if (
+      actor &&
+      booking.guestId !== actor.userId &&
+      booking.hostId !== actor.userId &&
+      actor.role !== 'ADMIN'
+    ) {
+      throw new ForbiddenException('Bạn không có quyền xem đơn đặt phòng này');
+    }
+
+    return booking;
+  }
+
+  async syncPaymentStatus(
+    bookingId: string,
+    payload: {
+      paymentStatus: PaymentStatus;
+      paymentMethod?: PaymentMethod;
+      paymentId?: string;
+      paidAt?: string;
+      autoConfirm?: boolean;
+    }
+  ): Promise<Booking> {
+    const booking = await this.repo.findById(bookingId);
+    if (!booking) {
+      throw new NotFoundException('Không tìm thấy đơn đặt phòng này');
+    }
+
+    const nextBookingStatus =
+      payload.autoConfirm && booking.status === 'PENDING'
+        ? 'CONFIRMED'
+        : booking.status;
+
+    const updated = await this.repo.updatePayment(bookingId, {
+      paymentStatus: payload.paymentStatus,
+      paymentMethod: payload.paymentMethod,
+      paymentId: payload.paymentId,
+      paidAt: payload.paidAt,
+      status: nextBookingStatus,
+    });
+
+    if (!updated) {
+      throw new NotFoundException('Không thể cập nhật trạng thái thanh toán');
+    }
+
+    return updated;
   }
 
   async updateStatus(
@@ -250,9 +312,38 @@ export class BookingService {
         message: `Đơn lưu trú tại ${updated.homestayTitle} (${formatIsoToDMY(updated.checkIn)} → ${formatIsoToDMY(updated.checkOut)}) đã chuyển sang trạng thái đã hủy.`,
         link: '/bookings',
       });
+
+      if (booking.paymentStatus === 'PAID') {
+        await this.triggerAutoRefund(
+          booking.id,
+          `Hoàn tiền tự động khi hủy đơn ${updated.bookingCode}`
+        );
+        const refreshed = await this.repo.findById(bookingId);
+        if (refreshed) return refreshed;
+      }
     }
 
     return updated;
+  }
+
+  private async triggerAutoRefund(
+    bookingId: string,
+    reason: string
+  ): Promise<void> {
+    try {
+      await fetch(
+        `${this.paymentServiceUrl}/payments/internal/booking/${encodeURIComponent(bookingId)}/refund`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ reason }),
+        }
+      );
+    } catch {
+      this.logger.warn(
+        `Payment service unavailable for auto-refund on booking ${bookingId}`
+      );
+    }
   }
 
   private async pushNotification(payload: {

@@ -7,7 +7,6 @@ import {
   Building2,
   CalendarCheck,
   Compass,
-  Home,
   LogOut,
   Menu,
   MessageCircle,
@@ -18,6 +17,7 @@ import { useState } from 'react';
 import { useAuth } from '@/components/providers/auth-provider';
 import { NotificationBell } from './notification-bell';
 import { ThemeToggle } from './theme-toggle';
+import { AnStayLogo } from '@/components/ui/brand-logo';
 
 export function Navbar() {
   const { user, loading, logout } = useAuth();
@@ -50,19 +50,9 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link
           href="/"
-          className="flex items-center gap-2.5 text-stone-900 transition-opacity hover:opacity-90"
+          className="transition-opacity hover:opacity-90"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1f4d3a] text-white shadow-sm">
-            <Home className="h-5 w-5" />
-          </span>
-          <div className="leading-tight">
-            <span className="text-lg font-bold tracking-tight text-[#1f4d3a]">
-              AnStay
-            </span>
-            <span className="block text-[11px] font-medium text-stone-500">
-              Homestay &amp; Quản lý
-            </span>
-          </div>
+          <AnStayLogo size="md" showWordmark showTagline />
         </Link>
 
         <nav className="hidden items-center gap-5 text-sm font-medium text-stone-600 md:flex">

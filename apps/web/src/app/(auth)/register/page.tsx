@@ -1,6 +1,12 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { AuthShell } from '@/components/auth/auth-shell';
 import { RegisterForm } from '@/components/auth/register-form';
+
+export const metadata: Metadata = {
+  title: 'Tạo tài khoản | AnStay',
+  description: 'Tạo tài khoản Khách thuê hoặc Chủ Homestay trên AnStay.',
+};
 
 export default function RegisterPage() {
   return (

@@ -9,19 +9,22 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "concurrently --kill-others-on-fail -n \"AUTH,HOMESTAY,SEARCH,BOOKING,REVIEW,COMM,GATEWAY,WEB\" -c \"cyan,magenta,blue,white,greenBright,cyanBright,yellow,green\" \"npm run dev --workspace=@homestay/auth-service\" \"npm run dev --workspace=@homestay/homestay-service\" \"npm run dev --workspace=@homestay/search-service\" \"npm run dev --workspace=@homestay/booking-service\" \"npm run dev --workspace=@homestay/review-service\" \"npm run dev --workspace=@homestay/communication-service\" \"npm run dev --workspace=@homestay/api-gateway\" \"npm run dev --workspace=@homestay/web\"",
+    "dev": "concurrently --kill-others-on-fail -n \"AUTH,HOMESTAY,SEARCH,BOOKING,REVIEW,COMM,PAYMENT,GATEWAY,WEB\" -c \"cyan,magenta,blue,white,greenBright,cyanBright,yellowBright,yellow,green\" \"npm run dev --workspace=@homestay/auth-service\" \"npm run dev --workspace=@homestay/homestay-service\" \"npm run dev --workspace=@homestay/search-service\" \"npm run dev --workspace=@homestay/booking-service\" \"npm run dev --workspace=@homestay/review-service\" \"npm run dev --workspace=@homestay/communication-service\" \"npm run dev --workspace=@homestay/payment-service\" \"npm run dev --workspace=@homestay/api-gateway\" \"npm run dev --workspace=@homestay/web\"",
     "dev:auth": "npm run dev --workspace=@homestay/auth-service",
     "dev:homestay": "npm run dev --workspace=@homestay/homestay-service",
     "dev:search": "npm run dev --workspace=@homestay/search-service",
     "dev:booking": "npm run dev --workspace=@homestay/booking-service",
     "dev:review": "npm run dev --workspace=@homestay/review-service",
     "dev:comm": "npm run dev --workspace=@homestay/communication-service",
+    "dev:payment": "npm run dev --workspace=@homestay/payment-service",
     "dev:gateway": "npm run dev --workspace=@homestay/api-gateway",
     "dev:web": "npm run dev --workspace=@homestay/web",
     "build:packages": "npm run build --workspace=@homestay/shared-types && npm run build --workspace=@homestay/shared-validation",
-    "build:services": "npm run build --workspace=@homestay/auth-service && npm run build --workspace=@homestay/homestay-service && npm run build --workspace=@homestay/search-service && npm run build --workspace=@homestay/booking-service && npm run build --workspace=@homestay/review-service && npm run build --workspace=@homestay/communication-service && npm run build --workspace=@homestay/api-gateway",
+    "build:services": "npm run build --workspace=@homestay/auth-service && npm run build --workspace=@homestay/homestay-service && npm run build --workspace=@homestay/search-service && npm run build --workspace=@homestay/booking-service && npm run build --workspace=@homestay/review-service && npm run build --workspace=@homestay/communication-service && npm run build --workspace=@homestay/payment-service && npm run build --workspace=@homestay/api-gateway",
     "build": "npm run build:packages && npm run build:services && npm run build --workspace=@homestay/web",
-    "typecheck": "npm run build:packages && npm run typecheck --workspace=@homestay/auth-service && npm run typecheck --workspace=@homestay/homestay-service && npm run typecheck --workspace=@homestay/search-service && npm run typecheck --workspace=@homestay/booking-service && npm run typecheck --workspace=@homestay/review-service && npm run typecheck --workspace=@homestay/communication-service && npm run typecheck --workspace=@homestay/api-gateway && npm run typecheck --workspace=@homestay/web"
+    "typecheck": "npm run build:packages && npm run typecheck --workspace=@homestay/auth-service && npm run typecheck --workspace=@homestay/homestay-service && npm run typecheck --workspace=@homestay/search-service && npm run typecheck --workspace=@homestay/booking-service && npm run typecheck --workspace=@homestay/review-service && npm run typecheck --workspace=@homestay/communication-service && npm run typecheck --workspace=@homestay/payment-service && npm run typecheck --workspace=@homestay/api-gateway && npm run typecheck --workspace=@homestay/web",
+    "test": "npm run test --workspace=@homestay/web",
+    "test:coverage": "npm run test:coverage --workspace=@homestay/web"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

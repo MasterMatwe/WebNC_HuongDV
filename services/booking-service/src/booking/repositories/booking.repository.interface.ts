@@ -1,4 +1,9 @@
-import { Booking, BookingStatus } from '@homestay/shared-types';
+import {
+  Booking,
+  BookingStatus,
+  PaymentMethod,
+  PaymentStatus,
+} from '@homestay/shared-types';
 
 export const BOOKING_REPOSITORY = Symbol('BOOKING_REPOSITORY');
 
@@ -11,5 +16,15 @@ export interface IBookingRepository {
   findAllActive(): Promise<Booking[]>;
   create(booking: Booking): Promise<Booking>;
   updateStatus(id: string, status: BookingStatus): Promise<Booking | null>;
+  updatePayment(
+    id: string,
+    payload: {
+      paymentStatus: PaymentStatus;
+      paymentMethod?: PaymentMethod;
+      paymentId?: string;
+      paidAt?: string;
+      status?: BookingStatus;
+    }
+  ): Promise<Booking | null>;
   count(): Promise<number>;
 }

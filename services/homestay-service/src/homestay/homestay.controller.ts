@@ -7,10 +7,14 @@ import {
   Headers,
   Inject,
   Param,
+  Patch,
   Post,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createHomestaySchema } from '@homestay/shared-validation';
+import {
+  createHomestaySchema,
+  updateHomestaySchema,
+} from '@homestay/shared-validation';
 import { HomestayService } from './homestay.service';
 
 @Controller('homestays')
@@ -72,6 +76,40 @@ export class HomestayController {
     const homestay = await this.homestayService.create(parsed.data, {
       userId,
       userName: decodeURIComponent(userName || 'Chủ Homestay'),
+      role,
+    });
+
+    return {
+      success: true,
+      data: { homestay },
+      meta: { timestamp: new Date().toISOString() },
+    };
+  }
+
+  @Patch(':id')
+  async update(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-user-role') role?: string
+  ) {
+    if (!userId || !role) {
+      throw new UnauthorizedException(
+        'Vui lòng đăng nhập để chỉnh sửa homestay'
+      );
+    }
+
+    const parsed = updateHomestaySchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Thông tin cập nhật homestay chưa hợp lệ',
+        details: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    const homestay = await this.homestayService.update(id, parsed.data, {
+      userId,
       role,
     });
 

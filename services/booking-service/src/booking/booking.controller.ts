@@ -15,6 +15,10 @@ import {
   createBookingSchema,
   updateBookingStatusSchema,
 } from '@homestay/shared-validation';
+import {
+  isPaymentMethod,
+  isPaymentStatus,
+} from '@homestay/shared-types';
 import { BookingService } from './booking.service';
 
 @Controller('bookings')
@@ -112,6 +116,67 @@ export class BookingController {
     return {
       success: true,
       data: { items, total: items.length },
+      meta: { timestamp: new Date().toISOString() },
+    };
+  }
+
+  @Get('internal/:id')
+  async getInternal(@Param('id') id: string) {
+    const booking = await this.bookingService.getById(id);
+    return {
+      success: true,
+      data: { booking },
+      meta: { timestamp: new Date().toISOString() },
+    };
+  }
+
+  @Patch('internal/:id/payment')
+  async syncPayment(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      paymentStatus?: unknown;
+      paymentMethod?: unknown;
+      paymentId?: string;
+      paidAt?: string;
+      autoConfirm?: boolean;
+    }
+  ) {
+    if (!isPaymentStatus(body?.paymentStatus)) {
+      throw new BadRequestException('Trạng thái thanh toán không hợp lệ');
+    }
+
+    const booking = await this.bookingService.syncPaymentStatus(id, {
+      paymentStatus: body.paymentStatus,
+      paymentMethod: isPaymentMethod(body.paymentMethod)
+        ? body.paymentMethod
+        : undefined,
+      paymentId: typeof body.paymentId === 'string' ? body.paymentId : undefined,
+      paidAt: typeof body.paidAt === 'string' ? body.paidAt : undefined,
+      autoConfirm: Boolean(body.autoConfirm),
+    });
+
+    return {
+      success: true,
+      data: { booking },
+      meta: { timestamp: new Date().toISOString() },
+    };
+  }
+
+  @Get(':id')
+  async getOne(
+    @Param('id') id: string,
+    @Headers('x-user-id') userId?: string,
+    @Headers('x-user-role') role?: string
+  ) {
+    if (!userId || !role) {
+      throw new UnauthorizedException('Vui lòng đăng nhập');
+    }
+
+    const booking = await this.bookingService.getById(id, { userId, role });
+    return {
+      success: true,
+      data: { booking },
       meta: { timestamp: new Date().toISOString() },
     };
   }

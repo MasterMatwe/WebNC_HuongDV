@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -11,6 +12,7 @@ import {
   FileEdit,
   Loader2,
   MapPin,
+  Pencil,
   Plus,
   Save,
   Trash2,
@@ -24,7 +26,14 @@ import {
   numberToVietnameseWords,
 } from '@/lib/format';
 import { ImageGalleryPicker } from '@/components/homestay/image-gallery-picker';
-import { GoogleMapEmbed } from '@/components/homestay/google-map-embed';
+
+const GoogleMapEmbed = dynamic(
+  () =>
+    import('@/components/homestay/google-map-embed').then(
+      (mod) => mod.GoogleMapEmbed
+    ),
+  { ssr: false }
+);
 
 const ALL_AMENITIES = Object.keys(AMENITY_LABELS) as AmenityKey[];
 
@@ -72,6 +81,9 @@ export default function HostHomestaysPage() {
   const [items, setItems] = useState<Homestay[]>([]);
   const [fetching, setFetching] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editingHomestayId, setEditingHomestayId] = useState<string | null>(
+    null
+  );
 
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -252,9 +264,9 @@ export default function HostHomestaysPage() {
     }
   }, [user, isHost]);
 
-  // Auto-save draft while user is editing the form (500ms debounce)
+  // Auto-save draft while user is creating a new listing (500ms debounce; paused while editing an existing listing)
   useEffect(() => {
-    if (!showForm || !user || !isHost) return;
+    if (!showForm || editingHomestayId || !user || !isHost) return;
     const hasContent = Boolean(
       title.trim() ||
         subtitle.trim() ||
@@ -271,12 +283,14 @@ export default function HostHomestaysPage() {
     return () => clearTimeout(timer);
   }, [
     showForm,
+    editingHomestayId,
     user,
     isHost,
     title,
     subtitle,
     description,
     address,
+    images.length,
     buildCurrentDraft,
     persistDraft,
   ]);
@@ -327,7 +341,47 @@ export default function HostHomestaysPage() {
     );
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const startEditHomestay = (homestay: Homestay) => {
+    setEditingHomestayId(homestay.id);
+    setTitle(homestay.title);
+    setSubtitle(homestay.subtitle);
+    setDescription(homestay.description);
+    setCity(homestay.city);
+    setAddress(homestay.address);
+    setLatInput(
+      homestay.location?.lat !== undefined ? String(homestay.location.lat) : ''
+    );
+    setLngInput(
+      homestay.location?.lng !== undefined ? String(homestay.location.lng) : ''
+    );
+    setShowMapPreview(Boolean(homestay.location));
+    setCategory(homestay.category);
+    setPricePerNight(homestay.pricePerNight);
+    setCleaningFee(homestay.cleaningFee);
+    setMaxGuests(homestay.maxGuests);
+    setBedrooms(homestay.bedrooms);
+    setBathrooms(homestay.bathrooms);
+    setHighlightTag(homestay.highlightTag || '');
+    setAmenities(
+      homestay.amenities?.length ? homestay.amenities : ['wifi', 'kitchen', 'ac']
+    );
+    setImages(homestay.images || []);
+    setCoverImageUrl(homestay.coverImageUrl || homestay.images?.[0] || '');
+    setAutoSavedAt(null);
+    setError(null);
+    setSuccessMsg(null);
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cancelEditMode = () => {
+    setEditingHomestayId(null);
+    resetFormFields();
+    setError(null);
+    setShowForm(false);
+  };
+
+  const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
     setSubmitting(true);
@@ -346,48 +400,68 @@ export default function HostHomestaysPage() {
         ? { lat: parsedLat, lng: parsedLng }
         : undefined;
 
+    const payload = {
+      title,
+      subtitle,
+      description,
+      city,
+      address,
+      location: validLocation,
+      category,
+      pricePerNight,
+      cleaningFee,
+      maxGuests,
+      bedrooms,
+      bathrooms,
+      highlightTag,
+      amenities,
+      images,
+      coverImageUrl: coverImageUrl || images[0] || undefined,
+    };
+
     try {
-      const res = await fetch('/api/homestays', {
-        method: 'POST',
+      const isEditing = Boolean(editingHomestayId);
+      const endpoint = isEditing
+        ? `/api/homestays/${encodeURIComponent(editingHomestayId!)}`
+        : '/api/homestays';
+
+      const res = await fetch(endpoint, {
+        method: isEditing ? 'PATCH' : 'POST',
         headers: {
           'content-type': 'application/json',
           'x-user-name': encodeURIComponent(user.fullName),
         },
-        body: JSON.stringify({
-          title,
-          subtitle,
-          description,
-          city,
-          address,
-          location: validLocation,
-          category,
-          pricePerNight,
-          cleaningFee,
-          maxGuests,
-          bedrooms,
-          bathrooms,
-          highlightTag,
-          amenities,
-          images,
-          coverImageUrl: coverImageUrl || images[0] || undefined,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const json = await res.json();
       if (!res.ok) {
-        setError(json?.error?.message || 'Không thể đăng homestay');
+        setError(
+          json?.error?.message ||
+            (isEditing
+              ? 'Không thể cập nhật thông tin homestay'
+              : 'Không thể đăng homestay')
+        );
         return;
       }
 
-      setSuccessMsg(
-        `Đã đăng "${json.data.homestay.title}" thành công! Homestay đã hiển thị ngay trên trang Khám phá.`
-      );
-      clearDraft();
+      if (isEditing) {
+        setSuccessMsg(
+          `Đã cập nhật thông tin "${json.data.homestay.title}" thành công!`
+        );
+        setEditingHomestayId(null);
+      } else {
+        setSuccessMsg(
+          `Đã đăng "${json.data.homestay.title}" thành công! Homestay đã hiển thị ngay trên trang Khám phá.`
+        );
+        clearDraft();
+      }
+
       resetFormFields();
       setShowForm(false);
       await loadMine();
     } catch {
-      setError('Không thể kết nối tới Homestay Service.');
+      setError('Không thể kết nối tới dịch vụ quản lý phòng.');
     } finally {
       setSubmitting(false);
     }
@@ -396,6 +470,9 @@ export default function HostHomestaysPage() {
   const handleDelete = async (id: string) => {
     const res = await fetch(`/api/homestays/${id}`, { method: 'DELETE' });
     if (res.ok) {
+      if (editingHomestayId === id) {
+        cancelEditMode();
+      }
       await loadMine();
     }
   };
@@ -458,11 +535,21 @@ export default function HostHomestaysPage() {
           )}
           <button
             type="button"
-            onClick={() => setShowForm((prev) => !prev)}
+            onClick={() => {
+              if (editingHomestayId) {
+                setEditingHomestayId(null);
+                resetFormFields();
+                setShowForm(true);
+              } else {
+                setShowForm((prev) => !prev);
+              }
+            }}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#1f4d3a] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#173b2c] cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            {showForm ? 'Đóng biểu mẫu' : 'Đăng Homestay mới'}
+            {showForm && !editingHomestayId
+              ? 'Đóng biểu mẫu'
+              : 'Đăng Homestay mới'}
           </button>
         </div>
       </div>
@@ -529,14 +616,24 @@ export default function HostHomestaysPage() {
 
       {showForm && (
         <form
-          onSubmit={handleCreate}
+          onSubmit={handleSubmitForm}
           className="mt-6 space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold text-stone-900">
-              Thông tin Homestay mới
-            </h2>
-            {autoSavedAt && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg font-bold text-stone-900">
+                {editingHomestayId
+                  ? 'Chỉnh sửa thông tin Homestay'
+                  : 'Thông tin Homestay mới'}
+              </h2>
+              {editingHomestayId && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                  <Pencil className="h-3 w-3" />
+                  Đang chỉnh sửa
+                </span>
+              )}
+            </div>
+            {!editingHomestayId && autoSavedAt && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Đã tự động lưu nháp lúc{' '}
@@ -847,40 +944,48 @@ export default function HostHomestaysPage() {
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-4">
-            <button
-              type="button"
-              onClick={() => {
-                clearDraft();
-                resetFormFields();
-              }}
-              className="text-xs font-semibold text-stone-500 hover:text-red-600 cursor-pointer"
-            >
-              Xóa trắng &amp; hủy nháp
-            </button>
+            {editingHomestayId ? (
+              <span className="text-xs text-stone-500">
+                Các thay đổi sẽ được cập nhật trực tiếp lên trang hiển thị khách hàng.
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  clearDraft();
+                  resetFormFields();
+                }}
+                className="text-xs font-semibold text-stone-500 hover:text-red-600 cursor-pointer"
+              >
+                Xóa trắng &amp; hủy nháp
+              </button>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setShowForm(false)}
+                onClick={editingHomestayId ? cancelEditMode : () => setShowForm(false)}
                 className="rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-semibold text-stone-600 hover:bg-stone-50 cursor-pointer"
               >
-                Đóng
+                {editingHomestayId ? 'Hủy chỉnh sửa' : 'Đóng'}
               </button>
-              <button
-                type="button"
-                onClick={handleSaveDraftClick}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#1f4d3a]/30 bg-[#1f4d3a]/5 px-4 py-2.5 text-sm font-semibold text-[#1f4d3a] transition-colors hover:bg-[#1f4d3a]/10 cursor-pointer"
-              >
-                <Save className="h-4 w-4" />
-                Lưu nháp
-              </button>
+              {!editingHomestayId && (
+                <button
+                  type="button"
+                  onClick={handleSaveDraftClick}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#1f4d3a]/30 bg-[#1f4d3a]/5 px-4 py-2.5 text-sm font-semibold text-[#1f4d3a] transition-colors hover:bg-[#1f4d3a]/10 cursor-pointer"
+                >
+                  <Save className="h-4 w-4" />
+                  Lưu nháp
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={submitting}
                 className="inline-flex items-center gap-2 rounded-xl bg-[#1f4d3a] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#173b2c] disabled:opacity-50 cursor-pointer"
               >
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                Đăng Homestay
+                {editingHomestayId ? 'Lưu thay đổi' : 'Đăng Homestay'}
               </button>
             </div>
           </div>
@@ -906,7 +1011,11 @@ export default function HostHomestaysPage() {
             {items.map((h) => (
               <div
                 key={h.id}
-                className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-xs"
+                className={`overflow-hidden rounded-2xl border bg-white shadow-xs transition-all ${
+                  editingHomestayId === h.id
+                    ? 'border-[#1f4d3a] ring-2 ring-[#1f4d3a]/25'
+                    : 'border-stone-200/80'
+                }`}
               >
                 <div
                   className={`relative flex h-36 flex-col justify-between bg-gradient-to-br ${h.coverGradient} p-4 text-white overflow-hidden`}
@@ -951,13 +1060,22 @@ export default function HostHomestaysPage() {
                     <span className="text-sm font-extrabold text-[#1f4d3a]">
                       {formatVnd(h.pricePerNight)}/đêm
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <Link
                         href={`/homestays/${h.id}`}
-                        className="text-xs font-semibold text-stone-600 hover:text-[#1f4d3a]"
+                        className="rounded-lg px-2 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100 hover:text-[#1f4d3a]"
                       >
-                        Xem trang
+                        Xem
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => startEditHomestay(h)}
+                        title="Chỉnh sửa homestay"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#1f4d3a]/25 bg-[#1f4d3a]/5 px-2.5 py-1 text-xs font-semibold text-[#1f4d3a] hover:bg-[#1f4d3a]/15 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Chỉnh sửa
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleDelete(h.id)}

@@ -79,4 +79,9 @@ export const createHomestaySchema = z.object({
   ]),
 });
 
+export const updateHomestaySchema = createHomestaySchema.partial().extend({
+  active: z.boolean().optional(),
+});
+
 export type CreateHomestayInput = z.infer<typeof createHomestaySchema>;
+export type UpdateHomestayInput = z.infer<typeof updateHomestaySchema>;

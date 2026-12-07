@@ -1,0 +1,22 @@
+<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#265f47" />
+      <stop offset="100%" stop-color="#16392a" />
+    </linearGradient>
+    <linearGradient id="accent" x1="28" y1="27" x2="36" y2="51" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f4b98a" />
+      <stop offset="100%" stop-color="#d96b43" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" />
+  <rect x="4.5" y="4.5" width="55" height="55" rx="13.5" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.2" />
+  <path d="M10.5 51.5C18 49.5 25 49 32 49C39 49 46 49.5 53.5 51.5" stroke="#95d5b2" stroke-opacity="0.35" stroke-width="1.8" stroke-linecap="round" />
+  <path d="M15 49L31.1 14.4C31.45 13.65 32.55 13.65 32.9 14.4L49 49" stroke="#faf8f5" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M21 38.2H43" stroke="#faf8f5" stroke-width="3.6" stroke-linecap="round" />
+  <rect x="28.6" y="27.2" width="2.8" height="2.8" rx="0.6" fill="url(#accent)" />
+  <rect x="32.6" y="27.2" width="2.8" height="2.8" rx="0.6" fill="url(#accent)" />
+  <rect x="28.6" y="31.2" width="2.8" height="2.8" rx="0.6" fill="url(#accent)" />
+  <rect x="32.6" y="31.2" width="2.8" height="2.8" rx="0.6" fill="url(#accent)" />
+  <path d="M28 50.2V44.8C28 42.6 29.8 40.8 32 40.8C34.2 40.8 36 42.6 36 44.8V50.2H28Z" fill="url(#accent)" />
+</svg>

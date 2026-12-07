@@ -1,3 +1,5 @@
+import { PaymentMethod, PaymentStatus } from './payment.types';
+
 export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
 
 export interface PriceBreakdown {
@@ -20,12 +22,17 @@ export interface Booking {
   hostId: string;
   guestId: string;
   guestName: string;
-  guestPhone?: string;
+  guestPhone: string;
   checkIn: string; // YYYY-MM-DD
   checkOut: string; // YYYY-MM-DD
+  checkInTime: string; // HH:00 or HH:30 (30-minute intervals)
   guests: number;
   note?: string;
   status: BookingStatus;
+  paymentStatus?: PaymentStatus;
+  paymentMethod?: PaymentMethod;
+  paymentId?: string;
+  paidAt?: string;
   pricing: PriceBreakdown;
   createdAt: string;
   updatedAt: string;

@@ -381,8 +381,89 @@ export class InMemoryHomestayRepository
       this.store.set(h.id, h);
     }
 
+    // Generate 210 additional regional listings (total 218 >= 200 items) to demonstrate
+    // real-world pagination & performance optimization across Search/Explore while keeping
+    // the 8 curated featured homestays ranked first.
+    const regionalTemplates = [
+      { city: 'Đà Lạt', area: 'Phường 10, TP. Đà Lạt', lat: 11.9404, lng: 108.4583, tag: 'Đồi thông yên bình', cat: 'cabin' as const },
+      { city: 'Hội An', area: 'Cẩm Châu, TP. Hội An', lat: 15.8801, lng: 108.3485, tag: 'Gần phố cổ', cat: 'villa' as const },
+      { city: 'Sa Pa', area: 'Lao Chải, Thị xã Sa Pa', lat: 22.3135, lng: 103.8742, tag: 'View ruộng bậc thang', cat: 'bungalow' as const },
+      { city: 'Phú Quốc', area: 'Dương Tơ, TP. Phú Quốc', lat: 10.1725, lng: 103.9756, tag: 'Gần biển xanh', cat: 'bungalow' as const },
+      { city: 'Ninh Bình', area: 'Gia Sinh, Gia Viễn, Ninh Bình', lat: 20.2896, lng: 105.8752, tag: 'Không gian đồng quê', cat: 'farmstay' as const },
+      { city: 'Đà Nẵng', area: 'Ngũ Hành Sơn, Đà Nẵng', lat: 16.0175, lng: 108.2588, tag: 'Gần biển Mỹ Khê', cat: 'apartment' as const },
+      { city: 'Vũng Tàu', area: 'Phường 2, TP. Vũng Tàu', lat: 10.3318, lng: 107.0815, tag: 'Cuối tuần thư giãn', cat: 'house' as const },
+      { city: 'Mộc Châu', area: 'Thị trấn Nông trường Mộc Châu', lat: 20.8444, lng: 104.6778, tag: 'Giữa đồi chè xanh', cat: 'farmstay' as const },
+      { city: 'Nha Trang', area: 'Vĩnh Hải, TP. Nha Trang', lat: 12.2749, lng: 109.1986, tag: 'Gió biển dịu mát', cat: 'apartment' as const },
+      { city: 'Huế', area: 'Thủy Biều, TP. Huế', lat: 16.4472, lng: 107.5528, tag: 'Nhà vườn xứ Huế', cat: 'house' as const },
+    ];
+    const prefixes = [
+      'An Yên',
+      'Mộc Miên',
+      'Nắng Mai',
+      'Bình Minh',
+      'Lá Xanh',
+      'Sương Sớm',
+      'Thảo Nguyên',
+      'Gió Biển',
+      'Cỏ Mây',
+      'Hương Tràm',
+    ];
+    const suffixes = ['Retreat', 'Homestay', 'Villa', 'Garden House', 'Hideaway', 'Lodge', 'Corner'];
+
+    for (let i = 1; i <= 210; i++) {
+      const tpl = regionalTemplates[i % regionalTemplates.length];
+      const name = `${prefixes[i % prefixes.length]} ${suffixes[i % suffixes.length]} #${i}`;
+      const id = `hst_cat_${String(i).padStart(3, '0')}`;
+      const pricePerNight = 550_000 + ((i * 75_000) % 1_650_000);
+      const maxGuests = 2 + (i % 7);
+      const bedrooms = Math.max(1, Math.ceil(maxGuests / 2));
+      const rating = Math.round((4.3 + ((i * 7) % 6) * 0.1) * 10) / 10;
+      const reviewCount = 4 + (i % 28);
+      const jitterLat = ((i % 15) - 7) * 0.002;
+      const jitterLng = ((i % 13) - 6) * 0.002;
+
+      this.store.set(id, {
+        id,
+        slug: `homestay-${i}-${id}`,
+        hostId: 'usr_demo_host_01',
+        hostName: 'Trần Quốc Bảo',
+        title: name,
+        subtitle: `Không gian nghỉ dưỡng thoáng mát tại ${tpl.city}, phù hợp nhóm ${maxGuests} khách`,
+        description: `${name} tọa lạc tại ${tpl.area}, thiết kế gần gũi thiên nhiên với đầy đủ tiện nghi cơ bản cho kỳ nghỉ thư giãn.`,
+        city: tpl.city,
+        address: `Số ${10 + i}, ${tpl.area}`,
+        location: {
+          lat: Number((tpl.lat + jitterLat).toFixed(4)),
+          lng: Number((tpl.lng + jitterLng).toFixed(4)),
+        },
+        category: tpl.cat,
+        pricePerNight,
+        cleaningFee: 80_000 + (i % 3) * 20_000,
+        maxGuests,
+        bedrooms,
+        bathrooms: Math.max(1, Math.min(bedrooms, 3)),
+        amenities:
+          i % 3 === 0
+            ? ['wifi', 'pool', 'ac', 'parking']
+            : i % 3 === 1
+              ? ['wifi', 'kitchen', 'bbq', 'mountain_view']
+              : ['wifi', 'ac', 'workspace', 'sea_view'],
+        rating,
+        reviewCount,
+        highlightTag: tpl.tag,
+        coverGradient: GRADIENTS[i % GRADIENTS.length],
+        houseRules: [
+          'Nhận phòng từ 14:00, trả phòng trước 12:00',
+          'Giữ gìn không gian chung yên tĩnh sau 22:00',
+        ],
+        active: true,
+        createdAt: new Date(Date.now() - i * 3600_000).toISOString(),
+        updatedAt: now,
+      });
+    }
+
     this.logger.log(
-      `In-Memory Homestay Repository initialized with ${seeds.length} curated homestays`
+      `In-Memory Homestay Repository initialized with ${this.store.size} homestays (8 curated + 210 catalog)`
     );
   }
 }

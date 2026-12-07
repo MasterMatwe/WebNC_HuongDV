@@ -1,11 +1,14 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   CalendarCheck,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Filter,
   Heart,
@@ -23,6 +26,7 @@ import {
   DestinationSummary,
   HomestayCategory,
   HomestaySearchResponse,
+  isApiErrorResponse,
 } from '@homestay/shared-types';
 import {
   AMENITY_LABELS,
@@ -31,9 +35,24 @@ import {
   formatVnd,
 } from '@/lib/format';
 import { HomestayCard } from '@/components/homestay/homestay-card';
-import { GoogleMapEmbed } from '@/components/homestay/google-map-embed';
 import { useExperience } from '@/components/providers/experience-provider';
 import { DateInputDMY } from '@/components/ui/date-input-dmy';
+import { useDebounce } from '@/features/shared/hooks/use-debounce';
+import { usePagination } from '@/features/shared/hooks/use-pagination';
+
+// Code-splitting: load GoogleMapEmbed only when the user opens Map View
+const GoogleMapEmbed = dynamic(
+  () =>
+    import('@/components/homestay/google-map-embed').then(
+      (mod) => mod.GoogleMapEmbed
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[460px] animate-pulse rounded-2xl bg-stone-200/70" />
+    ),
+  }
+);
 
 const FEATURED_AMENITIES: AmenityKey[] = [
   'wifi',
@@ -52,6 +71,7 @@ function ExploreContent() {
   const { favoriteIds, recentHomestays } = useExperience();
 
   const [q, setQ] = useState(searchParams.get('q') || '');
+  const debouncedQuery = useDebounce(q, 250);
   const [onlyFavorites, setOnlyFavorites] = useState(
     searchParams.get('favorites') === '1'
   );
@@ -84,7 +104,7 @@ function ExploreContent() {
     setError(null);
     try {
       const params = new URLSearchParams();
-      if (q.trim()) params.set('q', q.trim());
+      if (debouncedQuery.trim()) params.set('q', debouncedQuery.trim());
       if (city) params.set('city', city);
       if (category) params.set('category', category);
       if (checkIn && checkOut && checkOut > checkIn) {
@@ -101,24 +121,27 @@ function ExploreContent() {
       const res = await fetch(`/api/search/homestays?${params.toString()}`, {
         cache: 'no-store',
       });
-      const json = await res.json();
+      const json: unknown = await res.json();
       if (!res.ok) {
-        setError(json?.error?.message || 'Không thể tải danh sách homestay');
+        setError(
+          isApiErrorResponse(json)
+            ? json.error.message
+            : 'Không thể tải danh sách homestay'
+        );
         return;
       }
-      setResult(json.data);
-      const items = json.data?.items || [];
+      const typed = json as { data: HomestaySearchResponse };
+      setResult(typed.data);
+      const items = typed.data?.items || [];
       setSelectedMapId((prev) =>
-        prev && items.some((h: { id: string }) => h.id === prev)
-          ? prev
-          : items[0]?.id || null
+        prev && items.some((h) => h.id === prev) ? prev : items[0]?.id || null
       );
     } catch {
       setError('Không thể kết nối tới dịch vụ tìm kiếm.');
     } finally {
       setLoading(false);
     }
-  }, [q, city, category, checkIn, checkOut, guests, maxPrice, selectedAmenities, sortBy]);
+  }, [debouncedQuery, city, category, checkIn, checkOut, guests, maxPrice, selectedAmenities, sortBy]);
 
   useEffect(() => {
     fetch('/api/search/destinations', { cache: 'no-store' })
@@ -132,10 +155,7 @@ function ExploreContent() {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      runSearch();
-    }, 180);
-    return () => clearTimeout(timer);
+    runSearch();
   }, [runSearch]);
 
   const toggleAmenity = (amenity: AmenityKey) => {
@@ -159,11 +179,14 @@ function ExploreContent() {
     setSortBy('popular');
   };
 
-  const displayedItems = result
-    ? onlyFavorites
+  const displayedItems = useMemo(() => {
+    if (!result) return [];
+    return onlyFavorites
       ? result.items.filter((h) => favoriteIds.includes(h.id))
-      : result.items
-    : [];
+      : result.items;
+  }, [result, onlyFavorites, favoriteIds]);
+
+  const pagination = usePagination(displayedItems, 12);
 
   const detailQueryParams = new URLSearchParams();
   if (checkIn) detailQueryParams.set('checkIn', checkIn);
@@ -434,25 +457,104 @@ function ExploreContent() {
         </div>
       ) : displayedItems.length > 0 ? (
         viewMode === 'grid' ? (
-          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {displayedItems.map((homestay) => (
-              <HomestayCard
-                key={homestay.id}
-                homestay={homestay}
-                querySuffix={querySuffix}
-              />
-            ))}
-          </div>
+          <>
+            <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {pagination.paginatedItems.map((homestay) => (
+                <HomestayCard
+                  key={homestay.id}
+                  homestay={homestay}
+                  querySuffix={querySuffix}
+                />
+              ))}
+            </div>
+
+            {/* Pagination Bar (scales smoothly for >= 200 items) */}
+            {pagination.totalPages > 1 && (
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white px-4 py-3">
+                <p className="text-xs font-medium text-stone-500">
+                  Hiển thị{' '}
+                  <strong className="text-stone-800">
+                    {pagination.startIndex + 1}–{pagination.endIndex}
+                  </strong>{' '}
+                  trên tổng{' '}
+                  <strong className="text-stone-800">
+                    {pagination.totalItems}
+                  </strong>{' '}
+                  homestay (Trang {pagination.page}/{pagination.totalPages})
+                </p>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!pagination.hasPrev}
+                    onClick={() => {
+                      pagination.prevPage();
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-stone-200 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Trước
+                  </button>
+
+                  {Array.from(
+                    { length: Math.min(5, pagination.totalPages) },
+                    (_, idx) => {
+                      const startPage = Math.max(
+                        1,
+                        Math.min(
+                          pagination.page - 2,
+                          pagination.totalPages - 4
+                        )
+                      );
+                      const pageNum = startPage + idx;
+                      if (pageNum > pagination.totalPages) return null;
+                      return (
+                        <button
+                          key={pageNum}
+                          type="button"
+                          onClick={() => {
+                            pagination.setPage(pageNum);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className={`h-8 min-w-8 rounded-xl px-2.5 text-xs font-bold transition-colors cursor-pointer ${
+                            pageNum === pagination.page
+                              ? 'bg-[#1f4d3a] text-white'
+                              : 'border border-stone-200 text-stone-700 hover:bg-stone-100'
+                          }`}
+                        >
+                          {pageNum}
+                        </button>
+                      );
+                    }
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={!pagination.hasNext}
+                    onClick={() => {
+                      pagination.nextPage();
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-stone-200 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
+                  >
+                    Sau
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         ) : (
           (() => {
             const activeMapHomestay =
-              displayedItems.find((h) => h.id === selectedMapId) ||
-              displayedItems[0];
+              pagination.paginatedItems.find((h) => h.id === selectedMapId) ||
+              pagination.paginatedItems[0];
             return (
               <div className="mt-6 grid gap-5 lg:grid-cols-12">
-                {/* Left Homestay Selector List */}
+                {/* Left Homestay Selector List (paginated for performance) */}
                 <div className="space-y-3 lg:col-span-5 lg:max-h-[600px] lg:overflow-y-auto lg:pr-1">
-                  {displayedItems.map((h) => {
+                  {pagination.paginatedItems.map((h) => {
                     const isSelected = h.id === activeMapHomestay.id;
                     const coverPhoto = h.coverImageUrl || h.images?.[0];
                     return (

@@ -1,23 +1,36 @@
 'use client';
 
+import React from 'react';
 import Link from 'next/link';
 import { Bath, BedDouble, Heart, MapPin, Scale, Star, Users } from 'lucide-react';
 import { Homestay } from '@homestay/shared-types';
 import { AMENITY_LABELS, CATEGORY_LABELS, formatVnd } from '@/lib/format';
-import { useExperience } from '@/components/providers/experience-provider';
+import { useExperienceStore } from '@/features/experience/store/use-experience-store';
 
 interface HomestayCardProps {
   homestay: Homestay;
   querySuffix?: string;
 }
 
-export function HomestayCard({ homestay, querySuffix = '' }: HomestayCardProps) {
-  const { isFavorite, toggleFavorite, isComparing, toggleCompare } =
-    useExperience();
+/**
+ * Memoized HomestayCard with granular Zustand selectors so toggling favorite/compare
+ * on one card never triggers re-renders on sibling cards in the catalog grid.
+ */
+export const HomestayCard = React.memo(function HomestayCard({
+  homestay,
+  querySuffix = '',
+}: HomestayCardProps) {
+  const favorited = useExperienceStore((s) =>
+    s.favoriteIds.includes(homestay.id)
+  );
+  const comparing = useExperienceStore((s) =>
+    s.compareList.some((h) => h.id === homestay.id)
+  );
+  const toggleFavorite = useExperienceStore((s) => s.toggleFavorite);
+  const toggleCompare = useExperienceStore((s) => s.toggleCompare);
+
   const href = `/homestays/${homestay.id}${querySuffix}`;
   const coverPhoto = homestay.coverImageUrl || homestay.images?.[0];
-  const favorited = isFavorite(homestay.id);
-  const comparing = isComparing(homestay.id);
 
   return (
     <div className="group relative flex flex-col overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:border-[#1f4d3a]/30 hover:shadow-lg">
@@ -156,4 +169,4 @@ export function HomestayCard({ homestay, querySuffix = '' }: HomestayCardProps) 
       </div>
     </div>
   );
-}
+});

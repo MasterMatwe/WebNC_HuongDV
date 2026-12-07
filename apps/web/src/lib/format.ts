@@ -1,4 +1,10 @@
-import { AmenityKey, BookingStatus, HomestayCategory } from '@homestay/shared-types';
+import {
+  AmenityKey,
+  BookingStatus,
+  HomestayCategory,
+  PaymentMethod,
+  PaymentStatus,
+} from '@homestay/shared-types';
 
 export function formatVnd(amount: number): string {
   return `${amount.toLocaleString('en-US')}đ`;
@@ -154,6 +160,47 @@ export const BOOKING_STATUS_META: Record<
   COMPLETED: {
     label: 'Đã hoàn thành',
     className: 'bg-stone-100 text-stone-700 border-stone-200',
+  },
+};
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  VIETQR: 'VietQR / Chuyển khoản',
+  MOMO: 'Ví MoMo',
+  VNPAY: 'VNPay',
+  CASH_ON_ARRIVAL: 'Tiền mặt khi nhận phòng',
+};
+
+export const PAYMENT_STATUS_META: Record<
+  PaymentStatus,
+  { label: string; className: string }
+> = {
+  UNPAID: {
+    label: 'Chưa thanh toán',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  PENDING: {
+    label: 'Đang chờ thanh toán',
+    className: 'bg-amber-100 text-amber-800 border-amber-200',
+  },
+  PAID: {
+    label: 'Đã thanh toán',
+    className: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  },
+  PAY_AT_PROPERTY: {
+    label: 'Thanh toán khi nhận phòng',
+    className: 'bg-blue-100 text-blue-800 border-blue-200',
+  },
+  FAILED: {
+    label: 'Thanh toán thất bại',
+    className: 'bg-red-100 text-red-700 border-red-200',
+  },
+  REFUNDED: {
+    label: 'Đã hoàn tiền',
+    className: 'bg-stone-100 text-stone-700 border-stone-200',
+  },
+  EXPIRED: {
+    label: 'Hết hạn giữ chỗ',
+    className: 'bg-red-50 text-red-700 border-red-200',
   },
 };
 

@@ -79,3 +79,28 @@ export interface DestinationSummary {
   count: number;
   minPrice: number;
 }
+
+/** Utility types shared across Frontend & Microservices */
+export type HomestayCardSummary = Pick<
+  Homestay,
+  | 'id'
+  | 'title'
+  | 'city'
+  | 'pricePerNight'
+  | 'rating'
+  | 'maxGuests'
+  | 'coverGradient'
+  | 'coverImageUrl'
+>;
+
+export type HomestayUpdatePatch = Partial<
+  Omit<Homestay, 'id' | 'hostId' | 'createdAt'>
+>;
+
+export interface PaginatedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}

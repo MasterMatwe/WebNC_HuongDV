@@ -1,5 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { Booking, BookingStatus } from '@homestay/shared-types';
+import {
+  Booking,
+  BookingStatus,
+  PaymentMethod,
+  PaymentStatus,
+} from '@homestay/shared-types';
 import { IBookingRepository } from './booking.repository.interface';
 
 @Injectable()
@@ -73,6 +78,31 @@ export class InMemoryBookingRepository
     return updated;
   }
 
+  async updatePayment(
+    id: string,
+    payload: {
+      paymentStatus: PaymentStatus;
+      paymentMethod?: PaymentMethod;
+      paymentId?: string;
+      paidAt?: string;
+      status?: BookingStatus;
+    }
+  ): Promise<Booking | null> {
+    const existing = this.bookings.get(id);
+    if (!existing) return null;
+    const updated: Booking = {
+      ...existing,
+      paymentStatus: payload.paymentStatus,
+      paymentMethod: payload.paymentMethod ?? existing.paymentMethod,
+      paymentId: payload.paymentId ?? existing.paymentId,
+      paidAt: payload.paidAt ?? existing.paidAt,
+      status: payload.status ?? existing.status,
+      updatedAt: new Date().toISOString(),
+    };
+    this.bookings.set(id, updated);
+    return updated;
+  }
+
   async count(): Promise<number> {
     return this.bookings.size;
   }
@@ -97,9 +127,14 @@ export class InMemoryBookingRepository
       guestPhone: '0901234567',
       checkIn: fmt(checkInDate),
       checkOut: fmt(checkOutDate),
+      checkInTime: '15:00',
       guests: 2,
-      note: 'Gia đình mình dự kiến check-in lúc 15:00.',
+      note: 'Nhờ chủ nhà chuẩn bị thêm 1 bộ khăn tắm và bếp nướng BBQ buổi tối.',
       status: 'CONFIRMED',
+      paymentStatus: 'PAID',
+      paymentMethod: 'VIETQR',
+      paymentId: 'pay_demo_001',
+      paidAt: now,
       pricing: {
         nights: 2,
         pricePerNight: 950000,

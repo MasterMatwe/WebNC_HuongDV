@@ -6,7 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Homestay } from '@homestay/shared-types';
-import { CreateHomestayInput } from '@homestay/shared-validation';
+import {
+  CreateHomestayInput,
+  UpdateHomestayInput,
+} from '@homestay/shared-validation';
 import {
   HOMESTAY_REPOSITORY,
   IHomestayRepository,
@@ -64,6 +67,51 @@ export class HomestayService {
 
     await this.notifySearchCacheInvalidation();
     return created;
+  }
+
+  async update(
+    id: string,
+    input: UpdateHomestayInput,
+    actor: { userId: string; role: string }
+  ): Promise<Homestay> {
+    const existing = await this.repo.findByIdOrSlug(id);
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy homestay để chỉnh sửa');
+    }
+
+    if (actor.role !== 'ADMIN' && existing.hostId !== actor.userId) {
+      throw new ForbiddenException(
+        'Bạn không có quyền chỉnh sửa homestay này'
+      );
+    }
+
+    const patch: Partial<Homestay> = { ...input };
+
+    if (input.images !== undefined) {
+      const cleanImages = input.images.filter(
+        (url) => typeof url === 'string' && url.trim().length > 0
+      );
+      patch.images = cleanImages;
+      const requestedCover =
+        input.coverImageUrl !== undefined
+          ? input.coverImageUrl.trim()
+          : existing.coverImageUrl || '';
+      patch.coverImageUrl =
+        requestedCover && cleanImages.includes(requestedCover)
+          ? requestedCover
+          : cleanImages[0] || undefined;
+    } else if (input.coverImageUrl !== undefined) {
+      patch.coverImageUrl = input.coverImageUrl.trim() || undefined;
+    }
+
+    const updated = await this.repo.update(existing.id, patch);
+    if (!updated) {
+      throw new NotFoundException('Không thể cập nhật thông tin homestay');
+    }
+
+    await this.notifySearchCacheInvalidation();
+    this.logger.log(`[HOMESTAY UPDATED] id=${updated.id} title="${updated.title}"`);
+    return updated;
   }
 
   async delete(

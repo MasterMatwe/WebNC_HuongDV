@@ -1,21 +1,40 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Banknote,
   Building2,
   CalendarDays,
   CheckCircle2,
+  Clock,
+  CreditCard,
   Loader2,
   MapPin,
+  Receipt,
   RefreshCw,
+  RotateCcw,
   Users,
+  Wallet,
   XCircle,
 } from 'lucide-react';
-import { Booking, BookingStatus } from '@homestay/shared-types';
+import {
+  Booking,
+  BookingStatus,
+  HostRevenueSummary,
+  PaymentTransaction,
+} from '@homestay/shared-types';
 import { useAuth } from '@/components/providers/auth-provider';
-import { BOOKING_STATUS_META, formatDateDMY, formatVnd } from '@/lib/format';
+import {
+  BOOKING_STATUS_META,
+  formatDateDMY,
+  formatVnd,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_STATUS_META,
+} from '@/lib/format';
+import { Tabs } from '@/features/shared/components/tabs';
+import { PaymentReceiptModal } from '@/components/payment/payment-receipt-modal';
 
 export default function BookingsPage() {
   const router = useRouter();
@@ -24,9 +43,17 @@ export default function BookingsPage() {
   const [activeTab, setActiveTab] = useState<'guest' | 'host'>('guest');
   const [guestBookings, setGuestBookings] = useState<Booking[]>([]);
   const [hostBookings, setHostBookings] = useState<Booking[]>([]);
+  const [paymentsByBooking, setPaymentsByBooking] = useState<
+    Record<string, PaymentTransaction>
+  >({});
+  const [hostRevenue, setHostRevenue] = useState<HostRevenueSummary | null>(
+    null
+  );
   const [fetching, setFetching] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [receiptTarget, setReceiptTarget] = useState<Booking | null>(null);
 
   const isHost = user?.role === 'HOST' || user?.role === 'ADMIN';
 
@@ -36,12 +63,17 @@ export default function BookingsPage() {
     setError(null);
 
     try {
-      const [guestRes, hostRes] = await Promise.all([
-        fetch('/api/bookings/mine', { cache: 'no-store' }),
-        isHost
-          ? fetch('/api/bookings/host', { cache: 'no-store' })
-          : Promise.resolve(null),
-      ]);
+      const [guestRes, hostRes, myPaymentsRes, hostPaymentsRes] =
+        await Promise.all([
+          fetch('/api/bookings/mine', { cache: 'no-store' }),
+          isHost
+            ? fetch('/api/bookings/host', { cache: 'no-store' })
+            : Promise.resolve(null),
+          fetch('/api/payments/mine', { cache: 'no-store' }),
+          isHost
+            ? fetch('/api/payments/host', { cache: 'no-store' })
+            : Promise.resolve(null),
+        ]);
 
       if (guestRes.ok) {
         const gJson = await guestRes.json();
@@ -52,6 +84,26 @@ export default function BookingsPage() {
         const hJson = await hostRes.json();
         setHostBookings(hJson?.data?.items || []);
       }
+
+      const nextMap: Record<string, PaymentTransaction> = {};
+      if (myPaymentsRes.ok) {
+        const mpJson = await myPaymentsRes.json();
+        const items: PaymentTransaction[] = mpJson?.data?.items || [];
+        for (const p of items) {
+          nextMap[p.bookingId] = p;
+        }
+      }
+      if (hostPaymentsRes && hostPaymentsRes.ok) {
+        const hpJson = await hostPaymentsRes.json();
+        const items: PaymentTransaction[] = hpJson?.data?.items || [];
+        for (const p of items) {
+          nextMap[p.bookingId] = p;
+        }
+        if (hpJson?.data?.summary) {
+          setHostRevenue(hpJson.data.summary);
+        }
+      }
+      setPaymentsByBooking(nextMap);
     } catch {
       setError('Không thể tải danh sách đơn đặt phòng.');
     } finally {
@@ -73,13 +125,17 @@ export default function BookingsPage() {
   }, [user, isHost, loadBookings]);
 
   const handleStatusChange = async (
-    bookingId: string,
+    booking: Booking,
     status: BookingStatus
   ) => {
-    setUpdatingId(bookingId);
+    setUpdatingId(booking.id);
     setError(null);
+    setNotice(null);
     try {
-      const res = await fetch(`/api/bookings/${bookingId}/status`, {
+      const wasPaid =
+        (paymentsByBooking[booking.id]?.status || booking.paymentStatus) ===
+        'PAID';
+      const res = await fetch(`/api/bookings/${booking.id}/status`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ status }),
@@ -89,6 +145,11 @@ export default function BookingsPage() {
         setError(json?.error?.message || 'Cập nhật trạng thái thất bại');
         return;
       }
+      if (status === 'CANCELLED' && wasPaid) {
+        setNotice(
+          `Đơn ${booking.bookingCode} đã được hủy và hệ thống đã tự động lập phiếu hoàn tiền.`
+        );
+      }
       await loadBookings();
     } catch {
       setError('Không thể cập nhật trạng thái đơn đặt phòng.');
@@ -96,6 +157,43 @@ export default function BookingsPage() {
       setUpdatingId(null);
     }
   };
+
+  const handleCollectCash = async (booking: Booking) => {
+    const payment = paymentsByBooking[booking.id];
+    const paymentId = payment?.id || booking.paymentId;
+    if (!paymentId) {
+      setError('Không tìm thấy mã giao dịch tiền mặt để xác nhận.');
+      return;
+    }
+
+    setUpdatingId(booking.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(
+        `/api/payments/${encodeURIComponent(paymentId)}/collect-cash`,
+        { method: 'POST' }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json?.error?.message || 'Xác nhận thu tiền mặt thất bại.');
+        return;
+      }
+      setNotice(
+        `Đã xác nhận thu tiền mặt cho đơn ${booking.bookingCode} (${formatVnd(booking.pricing.totalPrice)}).`
+      );
+      await loadBookings();
+    } catch {
+      setError('Không thể kết nối tới dịch vụ thanh toán.');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const displayedList = useMemo(
+    () => (activeTab === 'host' ? hostBookings : guestBookings),
+    [activeTab, hostBookings, guestBookings]
+  );
 
   if (loading || !user) {
     return (
@@ -105,17 +203,15 @@ export default function BookingsPage() {
     );
   }
 
-  const displayedList = activeTab === 'host' ? hostBookings : guestBookings;
-
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-stone-900">
-            Quản lý Đơn đặt phòng
+            Quản lý Đơn đặt phòng &amp; Thanh toán
           </h1>
           <p className="mt-1 text-sm text-stone-500">
-            Theo dõi lịch trình lưu trú và trạng thái xác nhận từ Booking Service.
+            Theo dõi lịch trình lưu trú, trạng thái thanh toán và biên lai điện tử.
           </p>
         </div>
 
@@ -138,29 +234,61 @@ export default function BookingsPage() {
       </div>
 
       {isHost && (
-        <div className="mt-6 inline-flex rounded-2xl border border-stone-200 bg-white p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('host')}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
-              activeTab === 'host'
-                ? 'bg-[#1f4d3a] text-white'
-                : 'text-stone-600 hover:bg-stone-100'
-            }`}
-          >
-            Khách đặt phòng của tôi ({hostBookings.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('guest')}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
-              activeTab === 'guest'
-                ? 'bg-[#1f4d3a] text-white'
-                : 'text-stone-600 hover:bg-stone-100'
-            }`}
-          >
-            Chuyến đi tôi đã đặt ({guestBookings.length})
-          </button>
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => setActiveTab(val as 'guest' | 'host')}
+          className="mt-6"
+        >
+          <Tabs.List>
+            <Tabs.Trigger value="host">
+              Khách đặt phòng của tôi ({hostBookings.length})
+            </Tabs.Trigger>
+            <Tabs.Trigger value="guest">
+              Chuyến đi tôi đã đặt ({guestBookings.length})
+            </Tabs.Trigger>
+          </Tabs.List>
+        </Tabs>
+      )}
+
+      {/* Host revenue overview strip */}
+      {isHost && activeTab === 'host' && hostRevenue && (
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-emerald-200/80 bg-white p-4 shadow-xs">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
+              <Wallet className="h-4 w-4" />
+              Doanh thu đã thanh toán ({hostRevenue.paidCount})
+            </div>
+            <p className="mt-1.5 text-xl font-extrabold text-[#1f4d3a]">
+              {formatVnd(hostRevenue.totalPaidRevenue)}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-blue-200/80 bg-white p-4 shadow-xs">
+            <div className="flex items-center gap-2 text-xs font-semibold text-blue-700">
+              <Banknote className="h-4 w-4" />
+              Chờ thu tiền mặt ({hostRevenue.cashPendingCount})
+            </div>
+            <p className="mt-1.5 text-xl font-extrabold text-stone-900">
+              {formatVnd(hostRevenue.pendingCashRevenue)}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+            <div className="flex items-center gap-2 text-xs font-semibold text-stone-500">
+              <RotateCcw className="h-4 w-4" />
+              Đã hoàn tiền ({hostRevenue.refundedCount})
+            </div>
+            <p className="mt-1.5 text-xl font-extrabold text-stone-700">
+              {formatVnd(hostRevenue.totalRefunded)}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {notice && (
+        <div className="mt-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{notice}</span>
         </div>
       )}
 
@@ -173,7 +301,10 @@ export default function BookingsPage() {
       {fetching ? (
         <div className="mt-6 space-y-4">
           {[1, 2].map((i) => (
-            <div key={i} className="h-36 animate-pulse rounded-3xl bg-stone-200/70" />
+            <div
+              key={i}
+              className="h-36 animate-pulse rounded-3xl bg-stone-200/70"
+            />
           ))}
         </div>
       ) : displayedList.length === 0 ? (
@@ -200,7 +331,31 @@ export default function BookingsPage() {
         <div className="mt-6 space-y-4">
           {displayedList.map((booking) => {
             const statusMeta = BOOKING_STATUS_META[booking.status];
+            const payment = paymentsByBooking[booking.id] || null;
+            const effectivePayStatus =
+              payment?.status || booking.paymentStatus || 'UNPAID';
+            const payMeta = PAYMENT_STATUS_META[effectivePayStatus];
+            const effectiveMethod = payment?.method || booking.paymentMethod;
             const isBusy = updatingId === booking.id;
+
+            const canPayOnline =
+              activeTab === 'guest' &&
+              booking.status !== 'CANCELLED' &&
+              booking.status !== 'COMPLETED' &&
+              (effectivePayStatus === 'UNPAID' ||
+                effectivePayStatus === 'PENDING' ||
+                effectivePayStatus === 'FAILED' ||
+                effectivePayStatus === 'EXPIRED');
+
+            const canViewReceipt =
+              effectivePayStatus === 'PAID' ||
+              effectivePayStatus === 'PAY_AT_PROPERTY' ||
+              effectivePayStatus === 'REFUNDED';
+
+            const canCollectCash =
+              activeTab === 'host' &&
+              booking.status !== 'CANCELLED' &&
+              effectivePayStatus === 'PAY_AT_PROPERTY';
 
             return (
               <div
@@ -231,11 +386,18 @@ export default function BookingsPage() {
                   <div className="flex flex-col justify-between p-5 sm:col-span-8">
                     <div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-bold ${statusMeta.className}`}
-                        >
-                          {statusMeta.label}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-bold ${statusMeta.className}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                          <span
+                            className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-bold ${payMeta.className}`}
+                          >
+                            {payMeta.label}
+                          </span>
+                        </div>
                         <span className="text-base font-extrabold text-[#1f4d3a]">
                           {formatVnd(booking.pricing.totalPrice)}
                         </span>
@@ -248,18 +410,38 @@ export default function BookingsPage() {
                           {formatDateDMY(booking.checkOut)} (
                           {booking.pricing.nights} đêm)
                         </span>
+                        {booking.checkInTime && (
+                          <span className="inline-flex items-center gap-1.5 font-semibold">
+                            <Clock className="h-4 w-4 text-[#1f4d3a]" />
+                            Nhận phòng: {booking.checkInTime}
+                          </span>
+                        )}
                         <span className="inline-flex items-center gap-1.5 font-semibold">
                           <Users className="h-4 w-4 text-stone-400" />
                           {booking.guests} khách
                         </span>
+                        {effectiveMethod && (
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-stone-500">
+                            <CreditCard className="h-4 w-4 text-[#d96b43]" />
+                            {PAYMENT_METHOD_LABELS[effectiveMethod]}
+                          </span>
+                        )}
                       </div>
 
-                      {activeTab === 'host' && (
-                        <p className="mt-2 text-xs text-stone-600">
-                          Khách đặt: <strong>{booking.guestName}</strong>
-                          {booking.guestPhone ? ` • SĐT: ${booking.guestPhone}` : ''}
-                        </p>
-                      )}
+                      <p className="mt-2 text-xs text-stone-600">
+                        {activeTab === 'host' ? (
+                          <>
+                            Khách đặt: <strong>{booking.guestName}</strong>
+                            {booking.guestPhone ? ` • SĐT: ${booking.guestPhone}` : ''}
+                          </>
+                        ) : (
+                          booking.guestPhone && (
+                            <>
+                              SĐT liên hệ: <strong>{booking.guestPhone}</strong>
+                            </>
+                          )
+                        )}
+                      </p>
 
                       {booking.note && (
                         <p className="mt-2 rounded-xl bg-[#faf8f5] px-3 py-2 text-xs text-stone-600">
@@ -269,13 +451,44 @@ export default function BookingsPage() {
                     </div>
 
                     <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-stone-100 pt-3">
+                      {canPayOnline && (
+                        <Link
+                          href={`/checkout/${encodeURIComponent(booking.id)}`}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#d96b43] px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#c25b36]"
+                        >
+                          <CreditCard className="h-3.5 w-3.5" />
+                          Thanh toán ngay
+                        </Link>
+                      )}
+
+                      {canCollectCash && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleCollectCash(booking)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Banknote className="h-3.5 w-3.5" />
+                          Xác nhận đã thu tiền mặt
+                        </button>
+                      )}
+
+                      {canViewReceipt && (
+                        <button
+                          type="button"
+                          onClick={() => setReceiptTarget(booking)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                        >
+                          <Receipt className="h-3.5 w-3.5" />
+                          Xem biên lai
+                        </button>
+                      )}
+
                       {activeTab === 'host' && booking.status === 'PENDING' && (
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() =>
-                            handleStatusChange(booking.id, 'CONFIRMED')
-                          }
+                          onClick={() => handleStatusChange(booking, 'CONFIRMED')}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f4d3a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#173b2c] disabled:opacity-50 cursor-pointer"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
@@ -288,13 +501,13 @@ export default function BookingsPage() {
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() =>
-                            handleStatusChange(booking.id, 'CANCELLED')
-                          }
+                          onClick={() => handleStatusChange(booking, 'CANCELLED')}
                           className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
                         >
                           <XCircle className="h-3.5 w-3.5" />
-                          Hủy đặt phòng
+                          {effectivePayStatus === 'PAID'
+                            ? 'Hủy & Hoàn tiền'
+                            : 'Hủy đặt phòng'}
                         </button>
                       )}
                     </div>
@@ -304,6 +517,15 @@ export default function BookingsPage() {
             );
           })}
         </div>
+      )}
+
+      {receiptTarget && (
+        <PaymentReceiptModal
+          open={Boolean(receiptTarget)}
+          onClose={() => setReceiptTarget(null)}
+          booking={receiptTarget}
+          payment={paymentsByBooking[receiptTarget.id] || null}
+        />
       )}
     </div>
   );

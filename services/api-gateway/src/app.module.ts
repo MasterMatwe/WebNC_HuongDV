@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ProxyService } from './proxy/proxy.service';
 import { AuthGatewayController } from './proxy/auth-gateway.controller';
@@ -8,10 +8,12 @@ import { SearchGatewayController } from './proxy/search-gateway.controller';
 import { BookingGatewayController } from './proxy/booking-gateway.controller';
 import { ReviewGatewayController } from './proxy/review-gateway.controller';
 import { CommunicationGatewayController } from './proxy/communication-gateway.controller';
+import { PaymentGatewayController } from './proxy/payment-gateway.controller';
 import { AdminGatewayController } from './proxy/admin-gateway.controller';
 import { HealthController } from './health/health.controller';
 import { JwtAuthGuard } from './common/jwt-auth.guard';
 import { AdminGuard } from './common/admin.guard';
+import { LoggingInterceptor } from './common/logging.interceptor';
 
 @Module({
   imports: [
@@ -30,6 +32,7 @@ import { AdminGuard } from './common/admin.guard';
     BookingGatewayController,
     ReviewGatewayController,
     CommunicationGatewayController,
+    PaymentGatewayController,
     AdminGatewayController,
   ],
   providers: [
@@ -39,6 +42,10 @@ import { AdminGuard } from './common/admin.guard';
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: LoggingInterceptor,
     },
   ],
 })

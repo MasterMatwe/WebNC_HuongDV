@@ -1,5 +1,6 @@
 import React from 'react';
-import { ShieldCheck, Sparkles, Trees } from 'lucide-react';
+import { ShieldCheck, Sparkles } from 'lucide-react';
+import { AnStayLogo } from '@/components/ui/brand-logo';
 
 interface AuthShellProps {
   title: string;
@@ -19,11 +20,8 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
           </div>
 
           <div className="relative z-10">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-emerald-100 backdrop-blur-xs">
-              <Trees className="h-3.5 w-3.5" />
-              Không gian nghỉ dưỡng thân thiện
-            </span>
-            <h2 className="mt-5 text-2xl font-bold leading-snug tracking-tight">
+            <AnStayLogo size="md" showWordmark showTagline inverted />
+            <h2 className="mt-6 text-2xl font-bold leading-snug tracking-tight">
               Mỗi chuyến đi đều bắt đầu từ một nơi ở ấm cúng.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-emerald-100/85">

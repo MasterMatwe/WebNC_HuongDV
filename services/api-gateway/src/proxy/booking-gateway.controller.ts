@@ -87,6 +87,24 @@ export class BookingGatewayController {
     return res.data;
   }
 
+  @Get(':id')
+  @UseGuards(JwtAuthGuard)
+  async getBooking(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest
+  ) {
+    const res = await this.proxyService.forward({
+      serviceKey: 'booking',
+      path: `/bookings/${encodeURIComponent(id)}`,
+      method: 'GET',
+      headers: {
+        'x-user-id': req.user?.sub,
+        'x-user-role': req.user?.role,
+      },
+    });
+    return res.data;
+  }
+
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard)
   async updateStatus(

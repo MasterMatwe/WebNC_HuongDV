@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { ApiExceptionFilter } from './common/http-exception.filter';
 
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 dotenv.config();
@@ -13,6 +14,7 @@ async function bootstrap() {
   const logger = new Logger('ApiGatewayBootstrap');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.useBodyParser('json', { limit: '15mb' });
+  app.useGlobalFilters(new ApiExceptionFilter());
 
   const webOrigin = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   app.enableCors({
