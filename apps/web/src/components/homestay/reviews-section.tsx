@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, MessageSquareReply, Send, Star } from 'lucide-react';
 import {
+  Booking,
   HomestayReviewsResponse,
   ReviewCriteriaScores,
 } from '@homestay/shared-types';
@@ -12,8 +13,31 @@ import { formatDateDMY } from '@/lib/format';
 
 interface ReviewsSectionProps {
   homestayId: string;
-  homestayTitle: string;
   hostId: string;
+}
+
+type ReviewableBooking = Pick<
+  Booking,
+  'id' | 'bookingCode' | 'homestayId' | 'status' | 'checkIn' | 'checkOut'
+>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isReviewableBooking(
+  value: unknown,
+  homestayId: string
+): value is ReviewableBooking {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.bookingCode === 'string' &&
+    value.homestayId === homestayId &&
+    value.status === 'COMPLETED' &&
+    typeof value.checkIn === 'string' &&
+    typeof value.checkOut === 'string'
+  );
 }
 
 const CRITERIA_META: Array<{ key: keyof ReviewCriteriaScores; label: string }> = [
@@ -25,12 +49,18 @@ const CRITERIA_META: Array<{ key: keyof ReviewCriteriaScores; label: string }> =
 
 export function ReviewsSection({
   homestayId,
-  homestayTitle,
   hostId,
 }: ReviewsSectionProps) {
   const { user } = useAuth();
   const [data, setData] = useState<HomestayReviewsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [completedBookings, setCompletedBookings] = useState<
+    ReviewableBooking[]
+  >([]);
+  const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [bookingsError, setBookingsError] = useState<string | null>(null);
+  const [selectedBookingId, setSelectedBookingId] = useState('');
 
   const [criteria, setCriteria] = useState<ReviewCriteriaScores>({
     cleanliness: 5,
@@ -45,17 +75,30 @@ export function ReviewsSection({
   const [replyingId, setReplyingId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [replySubmitting, setReplySubmitting] = useState(false);
+  const [replyError, setReplyError] = useState<string | null>(null);
 
   const loadReviews = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch(
         `/api/reviews/homestay/${encodeURIComponent(homestayId)}`,
         { cache: 'no-store' }
       );
-      if (res.ok) {
-        const json = await res.json();
-        setData(json.data);
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setLoadError(
+          json?.error?.message || 'Không thể tải danh sách đánh giá.'
+        );
+        return;
       }
+      if (!Array.isArray(json?.data?.items) || !json?.data?.summary) {
+        setLoadError('Dữ liệu đánh giá nhận được không hợp lệ.');
+        return;
+      }
+      setData(json.data);
+    } catch {
+      setLoadError('Không thể kết nối để tải danh sách đánh giá.');
     } finally {
       setLoading(false);
     }
@@ -65,9 +108,69 @@ export function ReviewsSection({
     loadReviews();
   }, [loadReviews]);
 
+  const loadCompletedBookings = useCallback(async () => {
+    setCompletedBookings([]);
+    setSelectedBookingId('');
+    setBookingsError(null);
+    if (!user) {
+      setBookingsLoading(false);
+      return;
+    }
+
+    setBookingsLoading(true);
+    try {
+      const res = await fetch('/api/bookings/mine', { cache: 'no-store' });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setBookingsError(
+          json?.error?.message || 'Không thể kiểm tra đơn đặt phòng.'
+        );
+        return;
+      }
+
+      const items = json?.data?.items;
+      if (!Array.isArray(items)) {
+        setBookingsError('Dữ liệu đơn đặt phòng nhận được không hợp lệ.');
+        return;
+      }
+
+      setCompletedBookings(
+        items.filter((booking): booking is ReviewableBooking =>
+          isReviewableBooking(booking, homestayId)
+        )
+      );
+    } catch {
+      setBookingsError('Không thể kết nối để kiểm tra đơn đặt phòng.');
+    } finally {
+      setBookingsLoading(false);
+    }
+  }, [homestayId, user]);
+
+  useEffect(() => {
+    void loadCompletedBookings();
+  }, [loadCompletedBookings]);
+
+  const reviewedBookingIds = new Set(
+    (data?.items ?? [])
+      .map((review) => review.bookingId)
+      .filter((bookingId): bookingId is string => Boolean(bookingId))
+  );
+  const eligibleBookings = completedBookings.filter(
+    (booking) => !reviewedBookingIds.has(booking.id)
+  );
+  const activeBookingId = eligibleBookings.some(
+    (booking) => booking.id === selectedBookingId
+  )
+    ? selectedBookingId
+    : (eligibleBookings[0]?.id ?? '');
+
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (!activeBookingId) {
+      setError('Cần có đơn đặt phòng hoàn tất để gửi đánh giá.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
 
@@ -79,9 +182,8 @@ export function ReviewsSection({
           'x-user-name': encodeURIComponent(user.fullName),
         },
         body: JSON.stringify({
+          bookingId: activeBookingId,
           homestayId,
-          homestayTitle,
-          hostId,
           criteria,
           comment,
         }),
@@ -92,6 +194,9 @@ export function ReviewsSection({
         return;
       }
       setComment('');
+      setCompletedBookings((bookings) =>
+        bookings.filter((booking) => booking.id !== activeBookingId)
+      );
       await loadReviews();
     } catch {
       setError('Không thể kết nối tới Review Service.');
@@ -103,6 +208,7 @@ export function ReviewsSection({
   const handleReply = async (reviewId: string) => {
     if (!user || !replyText.trim()) return;
     setReplySubmitting(true);
+    setReplyError(null);
     try {
       const res = await fetch(`/api/reviews/${reviewId}/reply`, {
         method: 'POST',
@@ -112,11 +218,18 @@ export function ReviewsSection({
         },
         body: JSON.stringify({ content: replyText }),
       });
-      if (res.ok) {
-        setReplyingId(null);
-        setReplyText('');
-        await loadReviews();
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setReplyError(
+          json?.error?.message || 'Gửi phản hồi chưa thành công.'
+        );
+        return;
       }
+      setReplyingId(null);
+      setReplyText('');
+      await loadReviews();
+    } catch {
+      setReplyError('Không thể kết nối để gửi phản hồi.');
     } finally {
       setReplySubmitting(false);
     }
@@ -182,8 +295,47 @@ export function ReviewsSection({
             </Link>{' '}
             để viết đánh giá cho homestay này.
           </p>
+        ) : bookingsLoading ? (
+          <p className="mt-2 text-xs text-stone-600">
+            Đang kiểm tra các đơn đặt phòng đã hoàn tất...
+          </p>
+        ) : bookingsError ? (
+          <div className="mt-2 text-xs text-red-700">
+            <p role="alert">{bookingsError}</p>
+            <button
+              type="button"
+              onClick={loadCompletedBookings}
+              className="mt-1 font-semibold underline"
+            >
+              Thử kiểm tra lại
+            </button>
+          </div>
+        ) : eligibleBookings.length === 0 ? (
+          <p className="mt-2 text-xs text-stone-600">
+            {completedBookings.length > 0
+              ? 'Bạn đã gửi đánh giá cho các đơn hoàn tất tại homestay này.'
+              : 'Chỉ khách có đơn đặt phòng đã hoàn tất tại homestay này mới có thể gửi đánh giá.'}
+          </p>
         ) : (
           <form onSubmit={handleSubmitReview} className="mt-3 space-y-3">
+            <label className="block text-xs font-semibold text-stone-700">
+              Đơn đặt phòng đã hoàn tất
+              <select
+                value={activeBookingId}
+                onChange={(event) => {
+                  setSelectedBookingId(event.target.value);
+                  setError(null);
+                }}
+                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs outline-none focus:border-[#1f4d3a]"
+              >
+                {eligibleBookings.map((booking) => (
+                  <option key={booking.id} value={booking.id}>
+                    {booking.bookingCode} · {formatDateDMY(booking.checkIn)}–
+                    {formatDateDMY(booking.checkOut)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="grid gap-3 sm:grid-cols-2">
               {CRITERIA_META.map(({ key, label }) => (
                 <div
@@ -249,9 +401,28 @@ export function ReviewsSection({
       </div>
 
       {/* Reviews List */}
+      {replyError && (
+        <p role="alert" className="mt-4 text-sm font-medium text-red-700">
+          {replyError}
+        </p>
+      )}
       <div className="mt-6 space-y-4">
         {loading ? (
           <div className="h-24 animate-pulse rounded-2xl bg-stone-100" />
+        ) : loadError ? (
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-200 bg-red-50 p-4 text-center text-sm text-red-700"
+          >
+            <p>{loadError}</p>
+            <button
+              type="button"
+              onClick={loadReviews}
+              className="mt-2 font-semibold underline"
+            >
+              Thử tải lại
+            </button>
+          </div>
         ) : !data || data.items.length === 0 ? (
           <p className="text-center text-sm text-stone-500 py-4">
             Chưa có đánh giá nào. Hãy là người đầu tiên chia sẻ trải nghiệm!

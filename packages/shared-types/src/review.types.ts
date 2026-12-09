@@ -14,6 +14,7 @@ export interface ReviewHostReply {
 
 export interface Review {
   id: string;
+  bookingId?: string;
   homestayId: string;
   homestayTitle?: string;
   guestId: string;

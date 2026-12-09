@@ -110,6 +110,8 @@ export default function HostHomestaysPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [savedDraft, setSavedDraft] = useState<HomestayDraft | null>(null);
   const [autoSavedAt, setAutoSavedAt] = useState<string | null>(null);
@@ -468,12 +470,28 @@ export default function HostHomestaysPage() {
   };
 
   const handleDelete = async (id: string) => {
-    const res = await fetch(`/api/homestays/${id}`, { method: 'DELETE' });
-    if (res.ok) {
+    setDeleteError(null);
+    setDeletingId(id);
+    try {
+      const res = await fetch(`/api/homestays/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setDeleteError(
+          json?.error?.message || 'Không thể xóa homestay. Vui lòng thử lại.'
+        );
+        return;
+      }
+
       if (editingHomestayId === id) {
         cancelEditMode();
       }
-      await loadMine();
+      setItems((current) => current.filter((homestay) => homestay.id !== id));
+    } catch {
+      setDeleteError('Không thể kết nối để xóa homestay. Vui lòng thử lại.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -558,6 +576,15 @@ export default function HostHomestaysPage() {
         <div className="mt-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800">
           <CheckCircle2 className="h-5 w-5 shrink-0" />
           <span>{successMsg}</span>
+        </div>
+      )}
+      {deleteError && (
+        <div
+          role="alert"
+          className="mt-4 flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700"
+        >
+          <AlertCircle className="h-5 w-5 shrink-0" />
+          <span>{deleteError}</span>
         </div>
       )}
 
@@ -1080,9 +1107,15 @@ export default function HostHomestaysPage() {
                         type="button"
                         onClick={() => handleDelete(h.id)}
                         title="Xóa homestay"
+                        aria-label={`Xóa ${h.title}`}
+                        disabled={deletingId !== null}
                         className="rounded-lg p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        {deletingId === h.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
                       </button>
                     </div>
                   </div>

@@ -4,12 +4,13 @@ import {
   Building2,
   CheckCircle2,
   Map as MapIcon,
-  MapPin,
   ShieldCheck,
   Sparkles,
-  Star,
 } from 'lucide-react';
+import { ApiSuccessResponse, HomestaySearchResponse } from '@homestay/shared-types';
 import { HeroSearchBar } from '@/components/homestay/hero-search-bar';
+import { HomestayCard } from '@/components/homestay/homestay-card';
+import { callGateway } from '@/lib/bff-client';
 
 const POPULAR_DESTINATIONS = [
   { city: 'Đà Lạt', vibe: 'Rừng thông & săn mây', accent: 'from-emerald-800 to-teal-700' },
@@ -20,50 +21,19 @@ const POPULAR_DESTINATIONS = [
   { city: 'Đà Nẵng', vibe: 'Biển Mỹ Khê & Workation', accent: 'from-blue-800 to-sky-600' },
 ];
 
-const FEATURED_HOMESTAYS = [
-  {
-    id: 'hst_dalat_01',
-    name: 'Nhà Gỗ Thông Reo',
-    location: 'Đà Lạt, Lâm Đồng',
-    price: '950.000đ / đêm',
-    rating: '4.9',
-    guests: '4 khách',
-    tag: 'View rừng thông',
-    gradient: 'from-emerald-800 via-teal-700 to-emerald-600',
-  },
-  {
-    id: 'hst_hoian_02',
-    name: 'An Nhiên Riverside Villa',
-    location: 'Hội An, Quảng Nam',
-    price: '1.450.000đ / đêm',
-    rating: '4.96',
-    guests: '6 khách',
-    tag: 'Hồ bơi riêng',
-    gradient: 'from-amber-700 via-orange-600 to-rose-500',
-  },
-  {
-    id: 'hst_sapa_03',
-    name: 'Mây Trắng Cloud House',
-    location: 'Sa Pa, Lào Cai',
-    price: '820.000đ / đêm',
-    rating: '4.89',
-    guests: '2 khách',
-    tag: 'Săn mây sáng sớm',
-    gradient: 'from-slate-700 via-sky-700 to-cyan-600',
-  },
-  {
-    id: 'hst_phuquoc_04',
-    name: 'Nắng Biển Bungalow',
-    location: 'Phú Quốc, Kiên Giang',
-    price: '1.150.000đ / đêm',
-    rating: '4.91',
-    guests: '4 khách',
-    tag: 'Sát bãi biển',
-    gradient: 'from-cyan-800 via-teal-600 to-amber-500',
-  },
-];
+export const dynamic = 'force-dynamic';
 
-export default function HomePage() {
+export default async function HomePage() {
+  const featuredResult = await callGateway<
+    ApiSuccessResponse<HomestaySearchResponse>
+  >('/api/v1/search/homestays?sortBy=popular');
+  const featuredResponseValid =
+    featuredResult.ok &&
+    Array.isArray(featuredResult.body?.data?.items);
+  const featuredHomestays = featuredResponseValid
+    ? featuredResult.body.data.items.slice(0, 4)
+    : [];
+
   return (
     <div>
       {/* Hero Section */}
@@ -170,48 +140,28 @@ export default function HomePage() {
         </div>
 
         <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURED_HOMESTAYS.map((item) => (
-            <Link
-              key={item.id}
-              href={`/homestays/${item.id}`}
-              className="group overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md"
-            >
-              <div
-                className={`relative flex h-44 flex-col justify-between bg-gradient-to-br ${item.gradient} p-4 text-white`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-xs">
-                    {item.tag}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-2 py-0.5 text-xs font-semibold backdrop-blur-xs">
-                    <Star className="h-3 w-3 fill-amber-300 text-amber-300" />
-                    {item.rating}
-                  </span>
-                </div>
-                <p className="flex items-center gap-1 text-xs font-medium text-white/85">
-                  <MapPin className="h-3.5 w-3.5" />
-                  {item.location}
-                </p>
-              </div>
-              <div className="p-4">
-                <h3 className="font-bold text-stone-900 group-hover:text-[#1f4d3a]">
-                  {item.name}
-                </h3>
-                <p className="mt-1 text-xs text-stone-500">
-                  Sức chứa tối đa {item.guests}
-                </p>
-                <div className="mt-3 flex items-center justify-between border-t border-stone-100 pt-3">
-                  <span className="text-sm font-bold text-[#1f4d3a]">
-                    {item.price}
-                  </span>
-                  <span className="text-xs font-semibold text-[#d96b43] group-hover:underline">
-                    Đặt ngay →
-                  </span>
-                </div>
-              </div>
-            </Link>
+          {featuredHomestays.map((homestay) => (
+            <HomestayCard key={homestay.id} homestay={homestay} />
           ))}
         </div>
+        {featuredHomestays.length === 0 && (
+          <div
+            role={featuredResponseValid ? undefined : 'status'}
+            className="mt-7 rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-600"
+          >
+            {featuredResponseValid
+              ? 'Chưa có homestay phù hợp để giới thiệu. Hãy khám phá toàn bộ danh sách.'
+              : 'Chưa tải được danh sách gợi ý. Bạn vẫn có thể mở trang Khám phá để tìm homestay.'}
+            <div className="mt-3">
+              <Link
+                href="/explore"
+                className="font-semibold text-[#1f4d3a] hover:underline"
+              >
+                Khám phá homestay
+              </Link>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Guest & Host Value Propositions */}

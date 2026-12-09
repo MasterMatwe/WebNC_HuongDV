@@ -19,12 +19,13 @@
     "dev:payment": "npm run dev --workspace=@homestay/payment-service",
     "dev:gateway": "npm run dev --workspace=@homestay/api-gateway",
     "dev:web": "npm run dev --workspace=@homestay/web",
-    "build:packages": "npm run build --workspace=@homestay/shared-types && npm run build --workspace=@homestay/shared-validation",
+    "build:packages": "npm run build --workspace=@homestay/shared-types && npm run build --workspace=@homestay/shared-validation && npm run build --workspace=@homestay/shared-database",
     "build:services": "npm run build --workspace=@homestay/auth-service && npm run build --workspace=@homestay/homestay-service && npm run build --workspace=@homestay/search-service && npm run build --workspace=@homestay/booking-service && npm run build --workspace=@homestay/review-service && npm run build --workspace=@homestay/communication-service && npm run build --workspace=@homestay/payment-service && npm run build --workspace=@homestay/api-gateway",
     "build": "npm run build:packages && npm run build:services && npm run build --workspace=@homestay/web",
     "typecheck": "npm run build:packages && npm run typecheck --workspace=@homestay/auth-service && npm run typecheck --workspace=@homestay/homestay-service && npm run typecheck --workspace=@homestay/search-service && npm run typecheck --workspace=@homestay/booking-service && npm run typecheck --workspace=@homestay/review-service && npm run typecheck --workspace=@homestay/communication-service && npm run typecheck --workspace=@homestay/payment-service && npm run typecheck --workspace=@homestay/api-gateway && npm run typecheck --workspace=@homestay/web",
-    "test": "npm run test --workspace=@homestay/web",
-    "test:coverage": "npm run test:coverage --workspace=@homestay/web"
+    "test": "npm run build:packages && npm run test --workspace=@homestay/web && npm run test --workspace=@homestay/booking-service && npm run test --workspace=@homestay/review-service",
+    "test:coverage": "npm run test:coverage --workspace=@homestay/web",
+    "test:database": "npm test --workspace=@homestay/shared-database"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

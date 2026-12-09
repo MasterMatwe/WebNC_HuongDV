@@ -1,20 +1,25 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PaymentTransaction } from '@homestay/shared-types';
+import { SqliteMap } from '@homestay/shared-database';
 import { IPaymentRepository } from './payment.repository.interface';
 
 @Injectable()
-export class InMemoryPaymentRepository
+export class SqlitePaymentRepository
   implements IPaymentRepository, OnModuleInit
 {
-  private readonly logger = new Logger(InMemoryPaymentRepository.name);
-  private readonly payments = new Map<string, PaymentTransaction>();
+  private readonly logger = new Logger(SqlitePaymentRepository.name);
+  private readonly payments = new SqliteMap<PaymentTransaction>(
+    'payments',
+    ['bookingId', 'guestId', 'hostId', 'status', 'createdAt', 'updatedAt'],
+    ['bookingId']
+  );
 
   onModuleInit(): void {
     this.seedDemoPayment();
   }
 
   getDriverName(): string {
-    return 'in-memory (no-db, sandbox-ready)';
+    return 'SQLite (sandbox payments)';
   }
 
   async findById(id: string): Promise<PaymentTransaction | null> {
@@ -59,6 +64,8 @@ export class InMemoryPaymentRepository
   }
 
   private seedDemoPayment(): void {
+    if (this.payments.size > 0) return;
+
     const now = new Date().toISOString();
     const transferContent = 'ANSTAY AS-DEMO-001';
     const sample: PaymentTransaction = {
@@ -91,7 +98,7 @@ export class InMemoryPaymentRepository
 
     this.payments.set(sample.id, sample);
     this.logger.log(
-      `In-Memory Payment Repository initialized with 1 demo receipt (${sample.transactionCode})`
+      `SQLite Payment Repository initialized with 1 demo receipt (${sample.transactionCode})`
     );
   }
 }

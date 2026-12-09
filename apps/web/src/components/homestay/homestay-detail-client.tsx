@@ -140,6 +140,9 @@ export function HomestayDetailClient({
   const [availability, setAvailability] =
     useState<AvailabilityCheckResponse | null>(null);
   const [checkingAvail, setCheckingAvail] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(
+    null
+  );
 
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
@@ -151,6 +154,16 @@ export function HomestayDetailClient({
     initialHomestay?.coverImageUrl || initialHomestay?.images?.[0] || null
   );
   const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const updateBookingDates = (nextCheckIn: string, nextCheckOut: string) => {
+    if (nextCheckIn !== checkIn || nextCheckOut !== checkOut) {
+      setAvailability(null);
+      setAvailabilityError(null);
+      setBookingError(null);
+    }
+    setCheckIn(nextCheckIn);
+    setCheckOut(nextCheckOut);
+  };
 
   const handleShare = async () => {
     if (!homestay) return;
@@ -268,10 +281,14 @@ export function HomestayDetailClient({
   useEffect(() => {
     if (!homestay || !checkIn || !checkOut || checkOut <= checkIn) {
       setAvailability(null);
+      setAvailabilityError(null);
+      setCheckingAvail(false);
       return;
     }
 
     let active = true;
+    setAvailability(null);
+    setAvailabilityError(null);
     setCheckingAvail(true);
     const qs = new URLSearchParams({
       homestayId: homestay.id,
@@ -281,12 +298,33 @@ export function HomestayDetailClient({
 
     fetch(`/api/bookings/availability?${qs.toString()}`, { cache: 'no-store' })
       .then(async (res) => {
-        const json = await res.json();
-        if (active && res.ok) {
-          setAvailability(json.data);
+        const json = await res.json().catch(() => null);
+        if (!res.ok) {
+          if (active) {
+            setAvailabilityError(
+              json?.error?.message || 'Không thể kiểm tra lịch trống.'
+            );
+          }
+          return;
+        }
+        if (!json?.data) {
+          if (active) {
+            setAvailabilityError(
+              'Dữ liệu kiểm tra lịch trống nhận được không hợp lệ.'
+            );
+          }
+          return;
+        }
+        if (active) setAvailability(json.data);
+      })
+      .catch(() => {
+        if (active) {
+          setAvailability(null);
+          setAvailabilityError(
+            'Không thể kết nối để kiểm tra lịch trống.'
+          );
         }
       })
-      .catch(() => {})
       .finally(() => {
         if (active) setCheckingAvail(false);
       });
@@ -302,6 +340,16 @@ export function HomestayDetailClient({
 
     if (!user) {
       router.push('/login');
+      return;
+    }
+
+    if (checkingAvail || !availability) {
+      setBookingError('Vui lòng đợi kiểm tra lịch trống trước khi đặt phòng.');
+      return;
+    }
+
+    if (!availability.available) {
+      setBookingError('Khoảng ngày này hiện không còn phòng trống.');
       return;
     }
 
@@ -654,7 +702,6 @@ export function HomestayDetailClient({
 
           <ReviewsSection
             homestayId={homestay.id}
-            homestayTitle={homestay.title}
             hostId={homestay.hostId}
           />
         </div>
@@ -728,8 +775,7 @@ export function HomestayDetailClient({
                       type="button"
                       onClick={() => {
                         const r = computeQuickRange(preset.key);
-                        setCheckIn(r.checkIn);
-                        setCheckOut(r.checkOut);
+                        updateBookingDates(r.checkIn, r.checkOut);
                       }}
                       className="rounded-full border border-stone-200 bg-[#faf8f5] px-2.5 py-1 text-[11px] font-semibold text-stone-700 transition-colors hover:border-[#1f4d3a] hover:bg-[#1f4d3a]/10 hover:text-[#1f4d3a] cursor-pointer"
                     >
@@ -747,7 +793,9 @@ export function HomestayDetailClient({
                       required
                       ariaLabel="Ngày nhận phòng"
                       value={checkIn}
-                      onChange={setCheckIn}
+                      onChange={(value) =>
+                        updateBookingDates(value, checkOut)
+                      }
                     />
                   </div>
                   <div>
@@ -759,7 +807,7 @@ export function HomestayDetailClient({
                       ariaLabel="Ngày trả phòng"
                       value={checkOut}
                       min={checkIn}
-                      onChange={setCheckOut}
+                      onChange={(value) => updateBookingDates(checkIn, value)}
                     />
                   </div>
                 </div>
@@ -864,6 +912,13 @@ export function HomestayDetailClient({
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Đang kiểm tra lịch trống...
                   </div>
+                ) : availabilityError ? (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700"
+                  >
+                    {availabilityError}
+                  </div>
                 ) : availability ? (
                   <div className="space-y-3">
                     {availability.available ? (
@@ -931,7 +986,8 @@ export function HomestayDetailClient({
                   disabled={
                     bookingSubmitting ||
                     checkOut <= checkIn ||
-                    (availability !== null && !availability.available)
+                    checkingAvail ||
+                    !availability?.available
                   }
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1f4d3a] py-3.5 text-sm font-semibold text-white shadow-md shadow-[#1f4d3a]/20 transition-all hover:bg-[#173b2c] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >

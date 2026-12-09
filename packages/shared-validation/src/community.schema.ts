@@ -7,9 +7,8 @@ const scoreField = z.coerce
   .max(5, 'Điểm đánh giá từ 1 đến 5');
 
 export const createReviewSchema = z.object({
+  bookingId: z.string().trim().min(1, 'Thiếu mã đơn đặt phòng'),
   homestayId: z.string().trim().min(1, 'Thiếu mã homestay'),
-  homestayTitle: z.string().trim().optional(),
-  hostId: z.string().trim().optional(),
   criteria: z.object({
     cleanliness: scoreField,
     location: scoreField,

@@ -3,7 +3,7 @@ import { HealthController } from './health.controller';
 import { PaymentController } from './payment/payment.controller';
 import { PaymentService } from './payment/payment.service';
 import { PAYMENT_REPOSITORY } from './payment/repositories/payment.repository.interface';
-import { InMemoryPaymentRepository } from './payment/repositories/in-memory-payment.repository';
+import { SqlitePaymentRepository } from './payment/repositories/sqlite-payment.repository';
 
 @Module({
   controllers: [HealthController, PaymentController],
@@ -11,7 +11,7 @@ import { InMemoryPaymentRepository } from './payment/repositories/in-memory-paym
     PaymentService,
     {
       provide: PAYMENT_REPOSITORY,
-      useClass: InMemoryPaymentRepository,
+      useClass: SqlitePaymentRepository,
     },
   ],
 })

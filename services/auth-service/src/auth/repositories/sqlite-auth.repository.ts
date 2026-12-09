@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { OAuthProviderName } from '@homestay/shared-types';
+import { SqliteMap } from '@homestay/shared-database';
 import {
   CreateUserRecordInput,
   IAuthRepository,
@@ -11,10 +12,19 @@ import {
 import { PasswordService } from '../password.service';
 
 @Injectable()
-export class InMemoryAuthRepository implements IAuthRepository, OnModuleInit {
-  private readonly logger = new Logger(InMemoryAuthRepository.name);
-  private readonly users = new Map<string, UserRecord>();
-  private readonly refreshTokens = new Map<string, RefreshTokenRecord>();
+export class SqliteAuthRepository implements IAuthRepository, OnModuleInit {
+  private readonly logger = new Logger(SqliteAuthRepository.name);
+  private readonly users = new SqliteMap<UserRecord>(
+    'auth_users',
+    ['username', 'normalizedUsername', 'normalizedEmail', 'role', 'createdAt'],
+    ['normalizedUsername', 'normalizedEmail']
+  );
+  private readonly refreshTokens = new SqliteMap<RefreshTokenRecord>(
+    'auth_refresh_tokens',
+    ['userId', 'expiresAt', 'revoked'],
+    [],
+    ['expiresAt', 'revoked']
+  );
 
   constructor(
     @Inject(PasswordService) private readonly passwordService: PasswordService
@@ -25,7 +35,7 @@ export class InMemoryAuthRepository implements IAuthRepository, OnModuleInit {
   }
 
   getDriverName(): string {
-    return 'in-memory (no-db)';
+    return 'SQLite';
   }
 
   async findById(id: string): Promise<UserRecord | null> {
@@ -107,6 +117,7 @@ export class InMemoryAuthRepository implements IAuthRepository, OnModuleInit {
     if (!alreadyLinked) {
       existing.oauthAccounts.push(account);
       existing.updatedAt = new Date().toISOString();
+      this.users.set(userId, existing);
     }
 
     return existing;
@@ -124,6 +135,7 @@ export class InMemoryAuthRepository implements IAuthRepository, OnModuleInit {
     const record = this.refreshTokens.get(jti);
     if (record) {
       record.revoked = true;
+      this.refreshTokens.set(jti, record);
     }
   }
 
@@ -139,6 +151,8 @@ export class InMemoryAuthRepository implements IAuthRepository, OnModuleInit {
   }
 
   private seedDemoAccounts(): void {
+    if (this.users.size > 0) return;
+
     const demoPasswordHash = this.passwordService.hash('123456');
     const adminPasswordHash = this.passwordService.hash('admin123');
     const now = new Date().toISOString();
@@ -187,7 +201,7 @@ export class InMemoryAuthRepository implements IAuthRepository, OnModuleInit {
     this.users.set(admin.id, admin);
 
     this.logger.log(
-      'In-Memory Auth Repository initialized with 3 demo accounts (khachhang/123456, chuhomestay/123456, admin/admin123)'
+      'SQLite Auth Repository initialized with 3 demo accounts (khachhang/123456, chuhomestay/123456, admin/admin123)'
     );
   }
 }
