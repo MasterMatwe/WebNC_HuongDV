@@ -1,9 +1,11 @@
 import {
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
@@ -27,6 +29,8 @@ function round1(value: number): number {
 @Injectable()
 export class ReviewService {
   private readonly logger = new Logger(ReviewService.name);
+  private readonly bookingServiceUrl =
+    process.env.BOOKING_SERVICE_URL || 'http://localhost:4004';
   private readonly commServiceUrl =
     process.env.COMMUNICATION_SERVICE_URL || 'http://localhost:4006';
 
@@ -91,6 +95,15 @@ export class ReviewService {
     input: CreateReviewInput,
     author: { userId: string; userName: string }
   ): Promise<Review> {
+    const bookingContext = await this.verifyCompletedBooking(
+      input.bookingId,
+      input.homestayId,
+      author.userId
+    );
+    if (await this.repo.findByBookingId(input.bookingId)) {
+      throw new ConflictException('Đơn đặt phòng này đã được đánh giá');
+    }
+
     const avg =
       (input.criteria.cleanliness +
         input.criteria.location +
@@ -101,8 +114,9 @@ export class ReviewService {
     const now = new Date().toISOString();
     const review: Review = {
       id: `rev_${randomUUID().slice(0, 12)}`,
+      bookingId: input.bookingId,
       homestayId: input.homestayId,
-      homestayTitle: input.homestayTitle,
+      homestayTitle: bookingContext.homestayTitle,
       guestId: author.userId,
       guestName: author.userName,
       overallRating: round1(avg),
@@ -112,24 +126,94 @@ export class ReviewService {
       updatedAt: now,
     };
 
-    const saved = await this.repo.create(review);
+    let saved: Review;
+    try {
+      saved = await this.repo.create(review);
+    } catch (error) {
+      if (await this.repo.findByBookingId(input.bookingId)) {
+        throw new ConflictException('Đơn đặt phòng này đã được đánh giá');
+      }
+      throw error;
+    }
+
     this.logger.log(
       `[EVENT EMITTED] review.rating.submitted -> homestay=${saved.homestayId} rating=${saved.overallRating}`
     );
 
-    if (input.hostId && input.hostId !== author.userId) {
+    if (bookingContext.hostId !== author.userId) {
       await this.pushNotification({
-        userId: input.hostId,
+        userId: bookingContext.hostId,
         type: 'NEW_REVIEW',
         title: `Đánh giá mới (${saved.overallRating}★)`,
         message: `${author.userName} vừa đánh giá ${
-          input.homestayTitle || 'homestay của bạn'
+          bookingContext.homestayTitle
         }: "${input.comment.slice(0, 70)}${input.comment.length > 70 ? '...' : ''}"`,
         link: `/homestays/${saved.homestayId}`,
       });
     }
 
     return saved;
+  }
+
+  private async verifyCompletedBooking(
+    bookingId: string,
+    homestayId: string,
+    guestId: string
+  ): Promise<{ homestayTitle: string; hostId: string }> {
+    const query = new URLSearchParams({ guestId, homestayId });
+    let response: Response;
+    try {
+      response = await fetch(
+        `${this.bookingServiceUrl}/bookings/internal/${encodeURIComponent(
+          bookingId
+        )}/review-eligibility?${query.toString()}`
+      );
+    } catch {
+      throw new ServiceUnavailableException(
+        'Không thể xác minh đơn đặt phòng. Vui lòng thử lại.'
+      );
+    }
+
+    if (!response.ok) {
+      this.logger.error(
+        `Booking service returned HTTP ${response.status} while validating review eligibility`
+      );
+      throw new ServiceUnavailableException(
+        'Không thể xác minh đơn đặt phòng. Vui lòng thử lại.'
+      );
+    }
+
+    const json = await response.json().catch(() => null);
+    const data = (json as {
+      data?: {
+        eligible?: unknown;
+        homestayTitle?: unknown;
+        hostId?: unknown;
+      };
+    } | null)?.data;
+    if (typeof data?.eligible !== 'boolean') {
+      throw new ServiceUnavailableException(
+        'Dữ liệu xác minh đơn đặt phòng không hợp lệ.'
+      );
+    }
+    if (!data.eligible) {
+      throw new ForbiddenException(
+        'Chỉ khách có đơn đặt phòng đã hoàn tất mới được đánh giá homestay này'
+      );
+    }
+    if (
+      typeof data.homestayTitle !== 'string' ||
+      typeof data.hostId !== 'string'
+    ) {
+      throw new ServiceUnavailableException(
+        'Thông tin homestay trong đơn đặt phòng không hợp lệ.'
+      );
+    }
+
+    return {
+      homestayTitle: data.homestayTitle,
+      hostId: data.hostId,
+    };
   }
 
   async replyToReview(

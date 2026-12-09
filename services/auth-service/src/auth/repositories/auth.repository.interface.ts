@@ -43,10 +43,8 @@ export interface RefreshTokenRecord {
 export const AUTH_REPOSITORY = Symbol('AUTH_REPOSITORY');
 
 /**
- * Port (Interface) for Auth persistence.
- * Phase 1 uses InMemoryAuthRepository.
- * Future database integration only needs a new adapter (e.g., PrismaPostgresAuthRepository)
- * bound to AUTH_REPOSITORY without modifying AuthService business logic.
+ * Port (Interface) for auth persistence.
+ * SQLite is bound to AUTH_REPOSITORY without changing AuthService business logic.
  */
 export interface IAuthRepository {
   getDriverName(): string;

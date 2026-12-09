@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@homestay/shared-database": "*",
     "@homestay/shared-types": "*",
     "@homestay/shared-validation": "*",
     "@nestjs/common": "^11.0.12",

@@ -5,21 +5,35 @@ import {
   PaymentMethod,
   PaymentStatus,
 } from '@homestay/shared-types';
+import { SqliteMap } from '@homestay/shared-database';
 import { IBookingRepository } from './booking.repository.interface';
 
 @Injectable()
-export class InMemoryBookingRepository
+export class SqliteBookingRepository
   implements IBookingRepository, OnModuleInit
 {
-  private readonly logger = new Logger(InMemoryBookingRepository.name);
-  private readonly bookings = new Map<string, Booking>();
+  private readonly logger = new Logger(SqliteBookingRepository.name);
+  private readonly bookings = new SqliteMap<Booking>(
+    'bookings',
+    [
+      'bookingCode',
+      'homestayId',
+      'guestId',
+      'hostId',
+      'checkIn',
+      'checkOut',
+      'status',
+      'paymentStatus',
+      'createdAt',
+    ]
+  );
 
   onModuleInit(): void {
     this.seedDemoBooking();
   }
 
   getDriverName(): string {
-    return 'in-memory (no-db, redlock-ready)';
+    return 'SQLite';
   }
 
   async findById(id: string): Promise<Booking | null> {
@@ -108,6 +122,8 @@ export class InMemoryBookingRepository
   }
 
   private seedDemoBooking(): void {
+    if (this.bookings.size > 0) return;
+
     const today = new Date();
     const checkInDate = new Date(today.getTime() + 10 * 86400000);
     const checkOutDate = new Date(today.getTime() + 12 * 86400000);
@@ -150,7 +166,7 @@ export class InMemoryBookingRepository
 
     this.bookings.set(sample.id, sample);
     this.logger.log(
-      `In-Memory Booking Repository initialized with 1 sample booking (${sample.checkIn} -> ${sample.checkOut})`
+      `SQLite Booking Repository initialized with 1 sample booking (${sample.checkIn} -> ${sample.checkOut})`
     );
   }
 }

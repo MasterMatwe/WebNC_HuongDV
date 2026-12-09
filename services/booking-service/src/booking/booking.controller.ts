@@ -120,6 +120,28 @@ export class BookingController {
     };
   }
 
+  @Get('internal/:id/review-eligibility')
+  async getReviewEligibility(
+    @Param('id') id: string,
+    @Query('guestId') guestId?: string,
+    @Query('homestayId') homestayId?: string
+  ) {
+    if (!guestId || !homestayId) {
+      throw new BadRequestException('Thiếu thông tin xác minh đánh giá');
+    }
+
+    const data = await this.bookingService.getReviewEligibility(
+      id,
+      guestId,
+      homestayId
+    );
+    return {
+      success: true,
+      data,
+      meta: { timestamp: new Date().toISOString() },
+    };
+  }
+
   @Get('internal/:id')
   async getInternal(@Param('id') id: string) {
     const booking = await this.bookingService.getById(id);

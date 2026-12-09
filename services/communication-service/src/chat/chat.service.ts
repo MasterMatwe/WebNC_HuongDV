@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { ChatConversation, ChatMessage } from '@homestay/shared-types';
+import { SqliteMap } from '@homestay/shared-database';
 import {
   CreateConversationInput,
   SendMessageInput,
@@ -18,8 +19,13 @@ import { RealtimeService } from '../realtime/realtime.service';
 @Injectable()
 export class ChatService implements OnModuleInit {
   private readonly logger = new Logger(ChatService.name);
-  private readonly conversations = new Map<string, ChatConversation>();
-  private readonly messagesByConv = new Map<string, ChatMessage[]>();
+  private readonly conversations = new SqliteMap<ChatConversation>(
+    'chat_conversations',
+    ['homestayId', 'lastMessageAt']
+  );
+  private readonly messagesByConv = new SqliteMap<ChatMessage[]>(
+    'chat_messages'
+  );
 
   constructor(
     @Inject(NotificationService)
@@ -29,6 +35,8 @@ export class ChatService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
+    if (this.conversations.size > 0) return;
+
     const now = Date.now();
     const convId = 'conv_seed_01';
     const conv: ChatConversation = {
@@ -98,8 +106,10 @@ export class ChatService implements OnModuleInit {
         if (input.initialMessage?.trim()) {
           this.sendMessage(conv.id, { content: input.initialMessage }, sender);
         }
+        const currentConversation =
+          this.conversations.get(conv.id) || conv;
         return {
-          conversation: conv,
+          conversation: currentConversation,
           messages: this.messagesByConv.get(conv.id) || [],
         };
       }
@@ -199,6 +209,7 @@ export class ChatService implements OnModuleInit {
 
     conv.lastMessagePreview = message.content.slice(0, 100);
     conv.lastMessageAt = now;
+    this.conversations.set(conv.id, conv);
 
     // Push instant real-time WebSocket message to all conversation participants
     this.realtime.emitChatMessage(conv, message);

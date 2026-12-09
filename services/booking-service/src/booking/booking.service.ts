@@ -199,6 +199,32 @@ export class BookingService {
     return this.repo.findByHostId(hostId);
   }
 
+  async getReviewEligibility(
+    bookingId: string,
+    guestId: string,
+    homestayId: string
+  ): Promise<{
+    eligible: boolean;
+    homestayTitle?: string;
+    hostId?: string;
+  }> {
+    const booking = await this.repo.findById(bookingId);
+    if (
+      !booking ||
+      booking.guestId !== guestId ||
+      booking.homestayId !== homestayId ||
+      booking.status !== 'COMPLETED'
+    ) {
+      return { eligible: false };
+    }
+
+    return {
+      eligible: true,
+      homestayTitle: booking.homestayTitle,
+      hostId: booking.hostId,
+    };
+  }
+
   async getById(
     bookingId: string,
     actor?: { userId: string; role: string }

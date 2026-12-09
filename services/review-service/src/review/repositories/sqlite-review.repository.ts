@@ -1,20 +1,32 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Review, ReviewHostReply } from '@homestay/shared-types';
+import { getSqliteDatabase, SqliteMap } from '@homestay/shared-database';
 import { IReviewRepository } from './review.repository.interface';
 
 @Injectable()
-export class InMemoryReviewRepository
+export class SqliteReviewRepository
   implements IReviewRepository, OnModuleInit
 {
-  private readonly logger = new Logger(InMemoryReviewRepository.name);
-  private readonly reviews = new Map<string, Review>();
+  private readonly logger = new Logger(SqliteReviewRepository.name);
+  private readonly reviews = new SqliteMap<Review>(
+    'reviews',
+    ['homestayId', 'guestId', 'createdAt', 'updatedAt'],
+    ['bookingId']
+  );
+
+  constructor() {
+    getSqliteDatabase().exec(
+      'CREATE UNIQUE INDEX IF NOT EXISTS "idx_reviews_bookingId_unique" ' +
+        'ON "reviews"("bookingId") WHERE "bookingId" IS NOT NULL;'
+    );
+  }
 
   onModuleInit(): void {
     this.seedReviews();
   }
 
   getDriverName(): string {
-    return 'in-memory (no-db, mongo-ready)';
+    return 'SQLite';
   }
 
   async findByHomestayId(homestayId: string): Promise<Review[]> {
@@ -28,6 +40,14 @@ export class InMemoryReviewRepository
 
   async findById(id: string): Promise<Review | null> {
     return this.reviews.get(id) ?? null;
+  }
+
+  async findByBookingId(bookingId: string): Promise<Review | null> {
+    return (
+      Array.from(this.reviews.values()).find(
+        (review) => review.bookingId === bookingId
+      ) ?? null
+    );
   }
 
   async create(review: Review): Promise<Review> {
@@ -55,6 +75,8 @@ export class InMemoryReviewRepository
   }
 
   private seedReviews(): void {
+    if (this.reviews.size > 0) return;
+
     const now = Date.now();
     const seeds: Review[] = [
       {
@@ -123,7 +145,7 @@ export class InMemoryReviewRepository
     }
 
     this.logger.log(
-      `In-Memory Review Repository initialized with ${seeds.length} sample reviews`
+      `SQLite Review Repository initialized with ${seeds.length} sample reviews`
     );
   }
 }

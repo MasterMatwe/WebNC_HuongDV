@@ -12,6 +12,7 @@ import {
   NotificationType,
 } from '@homestay/shared-types';
 import { RealtimeService } from '../realtime/realtime.service';
+import { SqliteMap } from '@homestay/shared-database';
 
 export interface CreateNotificationInput {
   userId: string;
@@ -24,13 +25,20 @@ export interface CreateNotificationInput {
 @Injectable()
 export class NotificationService implements OnModuleInit {
   private readonly logger = new Logger(NotificationService.name);
-  private readonly items = new Map<string, NotificationItem>();
+  private readonly items = new SqliteMap<NotificationItem>(
+    'notifications',
+    ['userId', 'read', 'createdAt'],
+    [],
+    ['read']
+  );
 
   constructor(
     @Inject(RealtimeService) private readonly realtime: RealtimeService
   ) {}
 
   onModuleInit(): void {
+    if (this.items.size > 0) return;
+
     const now = Date.now();
     const seeds: NotificationItem[] = [
       {
@@ -100,6 +108,7 @@ export class NotificationService implements OnModuleInit {
       throw new NotFoundException('Không tìm thấy thông báo');
     }
     item.read = true;
+    this.items.set(item.id, item);
     this.realtime.emitNotificationRead(userId, id);
     return item;
   }
@@ -109,6 +118,7 @@ export class NotificationService implements OnModuleInit {
     for (const item of this.items.values()) {
       if (item.userId === userId && !item.read) {
         item.read = true;
+        this.items.set(item.id, item);
         updated += 1;
       }
     }

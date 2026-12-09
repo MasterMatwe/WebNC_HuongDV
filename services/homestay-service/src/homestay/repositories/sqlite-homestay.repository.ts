@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Homestay } from '@homestay/shared-types';
+import { SqliteMap } from '@homestay/shared-database';
 import {
   CreateHomestayRecordInput,
   IHomestayRepository,
@@ -16,18 +17,23 @@ const GRADIENTS = [
 ];
 
 @Injectable()
-export class InMemoryHomestayRepository
+export class SqliteHomestayRepository
   implements IHomestayRepository, OnModuleInit
 {
-  private readonly logger = new Logger(InMemoryHomestayRepository.name);
-  private readonly store = new Map<string, Homestay>();
+  private readonly logger = new Logger(SqliteHomestayRepository.name);
+  private readonly store = new SqliteMap<Homestay>(
+    'homestays',
+    ['slug', 'hostId', 'city', 'active', 'createdAt'],
+    ['slug'],
+    ['active']
+  );
 
   onModuleInit(): void {
     this.seedInitialHomestays();
   }
 
   getDriverName(): string {
-    return 'in-memory (no-db)';
+    return 'SQLite';
   }
 
   async findAllActive(): Promise<Homestay[]> {
@@ -123,6 +129,8 @@ export class InMemoryHomestayRepository
   }
 
   private seedInitialHomestays(): void {
+    if (this.store.size > 0) return;
+
     const now = new Date().toISOString();
     const seeds: Homestay[] = [
       {
@@ -463,7 +471,7 @@ export class InMemoryHomestayRepository
     }
 
     this.logger.log(
-      `In-Memory Homestay Repository initialized with ${this.store.size} homestays (8 curated + 210 catalog)`
+      `SQLite Homestay Repository initialized with ${this.store.size} homestays (8 curated + 210 catalog)`
     );
   }
 }
