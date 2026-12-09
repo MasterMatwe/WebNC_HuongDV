@@ -36,6 +36,7 @@ import {
   formatDateDMY,
   formatVnd,
   getDefaultDates,
+  toLocalIsoDate,
 } from '@/lib/format';
 import { useAuth } from '@/components/providers/auth-provider';
 import { useExperience } from '@/components/providers/experience-provider';
@@ -72,20 +73,19 @@ function computeQuickRange(mode: 'weekend' | '2nights' | '3nights'): {
   checkOut: string;
 } {
   const now = new Date();
-  const fmt = (d: Date) => d.toISOString().slice(0, 10);
 
   if (mode === 'weekend') {
     const day = now.getDay();
     const daysToFri = (5 - day + 7) % 7 || 7;
-    const fri = new Date(now.getTime() + daysToFri * 86_400_000);
-    const sun = new Date(fri.getTime() + 2 * 86_400_000);
-    return { checkIn: fmt(fri), checkOut: fmt(sun) };
+    const fri = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysToFri);
+    const sun = new Date(fri.getFullYear(), fri.getMonth(), fri.getDate() + 2);
+    return { checkIn: toLocalIsoDate(fri), checkOut: toLocalIsoDate(sun) };
   }
 
-  const start = new Date(now.getTime() + 1 * 86_400_000);
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const nights = mode === '2nights' ? 2 : 3;
-  const end = new Date(start.getTime() + nights * 86_400_000);
-  return { checkIn: fmt(start), checkOut: fmt(end) };
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + nights);
+  return { checkIn: toLocalIsoDate(start), checkOut: toLocalIsoDate(end) };
 }
 
 interface HomestayDetailClientProps {
@@ -264,14 +264,14 @@ export function HomestayDetailClient({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxOpen, homestay, activePhoto]);
 
-  // Real-time availability + pricing check via booking-service
+  // Real-time availability + pricing check via booking-service (with AbortController)
   useEffect(() => {
     if (!homestay || !checkIn || !checkOut || checkOut <= checkIn) {
       setAvailability(null);
       return;
     }
 
-    let active = true;
+    const controller = new AbortController();
     setCheckingAvail(true);
     const qs = new URLSearchParams({
       homestayId: homestay.id,
@@ -279,20 +279,23 @@ export function HomestayDetailClient({
       checkOut,
     });
 
-    fetch(`/api/bookings/availability?${qs.toString()}`, { cache: 'no-store' })
+    fetch(`/api/bookings/availability?${qs.toString()}`, {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
       .then(async (res) => {
         const json = await res.json();
-        if (active && res.ok) {
+        if (!controller.signal.aborted && res.ok) {
           setAvailability(json.data);
         }
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setCheckingAvail(false);
+        if (!controller.signal.aborted) setCheckingAvail(false);
       });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [homestay, checkIn, checkOut]);
 
@@ -747,6 +750,7 @@ export function HomestayDetailClient({
                       required
                       ariaLabel="Ngày nhận phòng"
                       value={checkIn}
+                      min={toLocalIsoDate(new Date())}
                       onChange={setCheckIn}
                     />
                   </div>

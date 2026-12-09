@@ -94,7 +94,7 @@ export function ReviewsSection({
       setComment('');
       await loadReviews();
     } catch {
-      setError('Không thể kết nối tới Review Service.');
+      setError('Không thể gửi đánh giá lúc này, vui lòng thử lại sau.');
     } finally {
       setSubmitting(false);
     }
@@ -116,6 +116,9 @@ export function ReviewsSection({
         setReplyingId(null);
         setReplyText('');
         await loadReviews();
+      } else {
+        const errJson = await res.json().catch(() => null);
+        setError(errJson?.error?.message || 'Không thể gửi phản hồi lúc này.');
       }
     } finally {
       setReplySubmitting(false);

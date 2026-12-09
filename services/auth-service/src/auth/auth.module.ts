@@ -4,7 +4,7 @@ import { AuthService } from './auth.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 import { AUTH_REPOSITORY } from './repositories/auth.repository.interface';
-import { InMemoryAuthRepository } from './repositories/in-memory-auth.repository';
+import { MongoAuthRepository } from './repositories/mongo-auth.repository';
 import { GoogleOAuthProvider } from './oauth/google-oauth.provider';
 import { FacebookOAuthProvider } from './oauth/facebook-oauth.provider';
 import { OAuthProviderRegistry } from './oauth/oauth-provider.registry';
@@ -23,9 +23,8 @@ import {
     OAuthProviderRegistry,
     AuthService,
     {
-      // Swap InMemoryAuthRepository with PrismaPostgresAuthRepository when connecting DB later
       provide: AUTH_REPOSITORY,
-      useClass: InMemoryAuthRepository,
+      useClass: MongoAuthRepository,
     },
     {
       // Swap ConsoleEventPublisher with RabbitMqEventPublisher / KafkaEventPublisher later

@@ -64,6 +64,7 @@ export interface IAuthRepository {
   ): Promise<UserRecord>;
   saveRefreshToken(record: RefreshTokenRecord): Promise<void>;
   findRefreshToken(jti: string): Promise<RefreshTokenRecord | null>;
+  consumeRefreshToken(jti: string): Promise<RefreshTokenRecord | null>;
   revokeRefreshToken(jti: string): Promise<void>;
   listAllUsers(): Promise<UserRecord[]>;
   countUsers(): Promise<number>;

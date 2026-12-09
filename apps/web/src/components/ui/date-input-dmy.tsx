@@ -51,7 +51,7 @@ export function DateInputDMY({
     }
 
     const iso = parseDMYToIso(formatted);
-    if (iso) {
+    if (iso && (!min || iso >= min)) {
       onChange(iso);
     }
   };
@@ -62,7 +62,7 @@ export function DateInputDMY({
       return;
     }
     const iso = parseDMYToIso(text);
-    if (iso) {
+    if (iso && (!min || iso >= min)) {
       onChange(iso);
       setText(formatDateDMY(iso));
     } else {

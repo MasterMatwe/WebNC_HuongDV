@@ -27,6 +27,7 @@ const METRIC_LABELS: Record<string, string> = {
   totalNotifications: 'Thông báo',
   totalConversations: 'Hội thoại',
   totalMessages: 'Tin nhắn',
+  totalPayments: 'Giao dịch thanh toán',
 };
 
 export default function AdminPortalPage() {

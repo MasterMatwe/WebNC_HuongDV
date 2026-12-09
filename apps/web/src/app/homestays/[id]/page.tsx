@@ -1,19 +1,22 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { ApiSuccessResponse, Homestay } from '@homestay/shared-types';
 import { callGateway } from '@/lib/bff-client';
 import { formatVnd } from '@/lib/format';
 import { HomestayDetailClient } from '@/components/homestay/homestay-detail-client';
 
-async function fetchHomestayServer(id: string): Promise<Homestay | null> {
-  const result = await callGateway<ApiSuccessResponse<{ homestay: Homestay }>>(
-    `/api/v1/homestays/${encodeURIComponent(id)}`,
-    { method: 'GET' }
-  );
-  if (!result.ok || !result.body?.data?.homestay) {
-    return null;
+const fetchHomestayServer = cache(
+  async (id: string): Promise<Homestay | null> => {
+    const result = await callGateway<ApiSuccessResponse<{ homestay: Homestay }>>(
+      `/api/v1/homestays/${encodeURIComponent(id)}`,
+      { method: 'GET' }
+    );
+    if (!result.ok || !result.body?.data?.homestay) {
+      return null;
+    }
+    return result.body.data.homestay;
   }
-  return result.body.data.homestay;
-}
+);
 
 /**
  * Dynamic Metadata API (SSR SEO) for every Homestay detail page.

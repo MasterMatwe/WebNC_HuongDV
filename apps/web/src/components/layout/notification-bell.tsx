@@ -17,8 +17,10 @@ export function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
+  const userId = user?.id ?? null;
+
   const fetchNotifications = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     try {
       const res = await fetch('/api/notifications', { cache: 'no-store' });
       if (res.ok) {
@@ -29,13 +31,18 @@ export function NotificationBell() {
     } catch {
       // ignore transient errors
     }
-  }, [user]);
+  }, [userId]);
 
-  // Load initial notifications once on sign-in
+  // Load initial notifications on sign-in, and clear state cleanly on sign-out
   useEffect(() => {
-    if (!user) return;
+    if (!userId) {
+      setItems([]);
+      setUnreadCount(0);
+      setOpen(false);
+      return;
+    }
     fetchNotifications();
-  }, [user, fetchNotifications]);
+  }, [userId, fetchNotifications]);
 
   // Listen to live WebSocket notifications (zero polling!)
   useEffect(() => {

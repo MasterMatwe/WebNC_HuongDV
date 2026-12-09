@@ -103,7 +103,17 @@ export class PaymentService {
     }
 
     const existing = await this.repo.findByBookingId(booking.id);
-    if (existing && existing.status === 'PAID') {
+    if (existing && (existing.status === 'PAID' || existing.status === 'REFUNDED')) {
+      return existing;
+    }
+
+    // Prevent React StrictMode / concurrent double-mount from overwriting
+    // an already-chosen method when a default VIETQR intent races in.
+    if (
+      existing &&
+      input.method === 'VIETQR' &&
+      existing.status === 'PAY_AT_PROPERTY'
+    ) {
       return existing;
     }
 
@@ -508,7 +518,8 @@ export class PaymentService {
     let res: Response;
     try {
       res = await fetch(
-        `${this.bookingServiceUrl}/bookings/internal/${encodeURIComponent(bookingId)}`
+        `${this.bookingServiceUrl}/bookings/internal/${encodeURIComponent(bookingId)}`,
+        { signal: AbortSignal.timeout(5000) }
       );
     } catch {
       throw new BadRequestException(
@@ -548,6 +559,7 @@ export class PaymentService {
           method: 'PATCH',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(5000),
         }
       );
     } catch {
@@ -569,6 +581,7 @@ export class PaymentService {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(4000),
       });
     } catch {
       this.logger.debug(

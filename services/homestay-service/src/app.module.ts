@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { HomestayController } from './homestay/homestay.controller';
 import { HomestayService } from './homestay/homestay.service';
 import { HOMESTAY_REPOSITORY } from './homestay/repositories/homestay.repository.interface';
-import { InMemoryHomestayRepository } from './homestay/repositories/in-memory-homestay.repository';
+import { MongoHomestayRepository } from './homestay/repositories/mongo-homestay.repository';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -11,7 +11,7 @@ import { HealthController } from './health.controller';
     HomestayService,
     {
       provide: HOMESTAY_REPOSITORY,
-      useClass: InMemoryHomestayRepository,
+      useClass: MongoHomestayRepository,
     },
   ],
 })

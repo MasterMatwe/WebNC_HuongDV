@@ -7,6 +7,12 @@ import {
 } from '@homestay/shared-types';
 import { CACHE_STORE, ICacheStore } from './cache/cache.store';
 
+interface IndexedHomestay {
+  homestay: Homestay;
+  searchText: string;
+  normalizedCity: string;
+}
+
 function normalizeVietnamese(input: string): string {
   return input
     .normalize('NFD')
@@ -24,13 +30,15 @@ export class SearchService {
     process.env.HOMESTAY_SERVICE_URL || 'http://localhost:4002';
   private readonly bookingServiceUrl =
     process.env.BOOKING_SERVICE_URL || 'http://localhost:4004';
-  private readonly catalogCacheKey = 'catalog:all_homestays';
+  private readonly catalogCacheKey = 'catalog:indexed_homestays';
   private readonly catalogTtlMs = 30_000;
+  private inflightCatalogLoad: Promise<IndexedHomestay[]> | null = null;
 
   constructor(@Inject(CACHE_STORE) private readonly cache: ICacheStore) {}
 
   invalidateCache(): { cleared: boolean } {
     this.cache.clear();
+    this.inflightCatalogLoad = null;
     this.logger.log('Search cache invalidated');
     return { cleared: true };
   }
@@ -38,52 +46,57 @@ export class SearchService {
   async searchHomestays(
     query: HomestaySearchQuery
   ): Promise<HomestaySearchResponse> {
-    const { items: catalog, fromCache } = await this.loadCatalog();
-    let results = [...catalog];
+    const { items: indexedCatalog, fromCache } = await this.loadCatalog();
+    let matches = indexedCatalog;
 
-    // 1. Keyword search (accent-insensitive across title, subtitle, city, address, tag)
+    // 1. Keyword search (pre-indexed accent-insensitive search text)
     if (query.q && query.q.trim()) {
       const needle = normalizeVietnamese(query.q);
-      results = results.filter((h) => {
-        const haystack = normalizeVietnamese(
-          `${h.title} ${h.subtitle} ${h.city} ${h.address} ${h.highlightTag} ${h.description}`
-        );
-        return haystack.includes(needle);
-      });
+      matches = matches.filter((entry) => entry.searchText.includes(needle));
     }
 
     // 2. City filter
     if (query.city && query.city.trim()) {
       const cityNeedle = normalizeVietnamese(query.city);
-      results = results.filter(
-        (h) => normalizeVietnamese(h.city) === cityNeedle
-      );
+      matches = matches.filter((entry) => entry.normalizedCity === cityNeedle);
     }
 
     // 3. Category filter
     if (query.category) {
-      results = results.filter((h) => h.category === query.category);
+      matches = matches.filter(
+        (entry) => entry.homestay.category === query.category
+      );
     }
 
     // 4. Guests capacity filter
     if (query.guests && query.guests > 0) {
-      results = results.filter((h) => h.maxGuests >= query.guests!);
+      matches = matches.filter(
+        (entry) => entry.homestay.maxGuests >= query.guests!
+      );
     }
 
     // 5. Price range filter
     if (query.minPrice !== undefined) {
-      results = results.filter((h) => h.pricePerNight >= query.minPrice!);
+      matches = matches.filter(
+        (entry) => entry.homestay.pricePerNight >= query.minPrice!
+      );
     }
     if (query.maxPrice !== undefined) {
-      results = results.filter((h) => h.pricePerNight <= query.maxPrice!);
+      matches = matches.filter(
+        (entry) => entry.homestay.pricePerNight <= query.maxPrice!
+      );
     }
 
     // 6. Amenities filter (must match all selected amenities)
     if (query.amenities && query.amenities.length > 0) {
-      results = results.filter((h) =>
-        query.amenities!.every((amenity) => h.amenities.includes(amenity))
+      matches = matches.filter((entry) =>
+        query.amenities!.every((amenity) =>
+          entry.homestay.amenities.includes(amenity)
+        )
       );
     }
+
+    let results = matches.map((entry) => entry.homestay);
 
     // 7. Date availability filter via Booking Service
     let availabilityChecked = false;
@@ -107,11 +120,15 @@ export class SearchService {
         results.sort((a, b) => b.pricePerNight - a.pricePerNight);
         break;
       case 'rating':
-        results.sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount);
+        results.sort(
+          (a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount
+        );
         break;
       case 'popular':
       default:
-        results.sort((a, b) => b.reviewCount - a.reviewCount || b.rating - a.rating);
+        results.sort(
+          (a, b) => b.reviewCount - a.reviewCount || b.rating - a.rating
+        );
         break;
     }
 
@@ -128,7 +145,7 @@ export class SearchService {
     const { items } = await this.loadCatalog();
     const map = new Map<string, DestinationSummary>();
 
-    for (const h of items) {
+    for (const { homestay: h } of items) {
       const existing = map.get(h.city);
       if (!existing) {
         map.set(h.city, {
@@ -151,20 +168,43 @@ export class SearchService {
     };
   }
 
-  private async loadCatalog(): Promise<{ items: Homestay[]; fromCache: boolean }> {
-    const cached = this.cache.get<Homestay[]>(this.catalogCacheKey);
+  private async loadCatalog(): Promise<{
+    items: IndexedHomestay[];
+    fromCache: boolean;
+  }> {
+    const cached = this.cache.get<IndexedHomestay[]>(this.catalogCacheKey);
     if (cached) {
       return { items: cached, fromCache: true };
     }
 
-    const res = await fetch(`${this.homestayServiceUrl}/homestays`);
-    if (!res.ok) {
-      throw new Error('Không thể tải danh mục homestay từ homestay-service');
+    // Coalesce concurrent cache misses to avoid thundering herd against homestay-service
+    if (!this.inflightCatalogLoad) {
+      this.inflightCatalogLoad = (async () => {
+        const res = await fetch(`${this.homestayServiceUrl}/homestays`, {
+          signal: AbortSignal.timeout(6000),
+        });
+        if (!res.ok) {
+          throw new Error('Không thể tải danh mục homestay từ homestay-service');
+        }
+
+        const json = (await res.json()) as { data?: { items?: Homestay[] } };
+        const rawItems = json?.data?.items || [];
+        const indexed: IndexedHomestay[] = rawItems.map((homestay) => ({
+          homestay,
+          normalizedCity: normalizeVietnamese(homestay.city),
+          searchText: normalizeVietnamese(
+            `${homestay.title} ${homestay.subtitle} ${homestay.city} ${homestay.address} ${homestay.highlightTag} ${homestay.description}`
+          ),
+        }));
+
+        this.cache.set(this.catalogCacheKey, indexed, this.catalogTtlMs);
+        return indexed;
+      })().finally(() => {
+        this.inflightCatalogLoad = null;
+      });
     }
 
-    const json = (await res.json()) as { data?: { items?: Homestay[] } };
-    const items = json?.data?.items || [];
-    this.cache.set(this.catalogCacheKey, items, this.catalogTtlMs);
+    const items = await this.inflightCatalogLoad;
     return { items, fromCache: false };
   }
 
@@ -173,11 +213,16 @@ export class SearchService {
     checkOut: string
   ): Promise<Set<string> | null> {
     try {
-      const url = new URL('/bookings/unavailable-homestays', this.bookingServiceUrl);
+      const url = new URL(
+        '/bookings/unavailable-homestays',
+        this.bookingServiceUrl
+      );
       url.searchParams.set('checkIn', checkIn);
       url.searchParams.set('checkOut', checkOut);
 
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), {
+        signal: AbortSignal.timeout(5000),
+      });
       if (!res.ok) return null;
 
       const json = (await res.json()) as {

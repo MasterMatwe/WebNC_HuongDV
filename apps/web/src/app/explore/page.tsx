@@ -99,7 +99,7 @@ function ExploreContent() {
   );
   const [selectedMapId, setSelectedMapId] = useState<string | null>(null);
 
-  const runSearch = useCallback(async () => {
+  const runSearch = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
@@ -120,7 +120,10 @@ function ExploreContent() {
 
       const res = await fetch(`/api/search/homestays?${params.toString()}`, {
         cache: 'no-store',
+        signal,
       });
+      if (signal?.aborted) return;
+
       const json: unknown = await res.json();
       if (!res.ok) {
         setError(
@@ -136,10 +139,13 @@ function ExploreContent() {
       setSelectedMapId((prev) =>
         prev && items.some((h) => h.id === prev) ? prev : items[0]?.id || null
       );
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setError('Không thể kết nối tới dịch vụ tìm kiếm.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, [debouncedQuery, city, category, checkIn, checkOut, guests, maxPrice, selectedAmenities, sortBy]);
 
@@ -155,7 +161,9 @@ function ExploreContent() {
   }, []);
 
   useEffect(() => {
-    runSearch();
+    const controller = new AbortController();
+    runSearch(controller.signal);
+    return () => controller.abort();
   }, [runSearch]);
 
   const toggleAmenity = (amenity: AmenityKey) => {

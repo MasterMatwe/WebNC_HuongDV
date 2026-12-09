@@ -17,12 +17,15 @@ export interface SocketUserData {
 }
 
 export interface RealtimeChatHandlers {
-  canJoinConversation: (conversationId: string, user: SocketUserData) => boolean;
+  canJoinConversation: (
+    conversationId: string,
+    user: SocketUserData
+  ) => Promise<boolean> | boolean;
   sendMessage: (
     conversationId: string,
     content: string,
     user: SocketUserData
-  ) => ChatMessage;
+  ) => Promise<ChatMessage> | ChatMessage;
 }
 
 @Injectable()
@@ -100,9 +103,15 @@ export class RealtimeService {
 
       socket.on(
         'chat:join',
-        (payload: { conversationId?: string }, ack?: (res: unknown) => void) => {
+        async (
+          payload: { conversationId?: string },
+          ack?: (res: unknown) => void
+        ) => {
           const convId = payload?.conversationId;
-          if (!convId || !handlers.canJoinConversation(convId, user)) {
+          const allowed = convId
+            ? await handlers.canJoinConversation(convId, user)
+            : false;
+          if (!convId || !allowed) {
             ack?.({ ok: false, error: 'Không có quyền tham gia phòng chat' });
             return;
           }
@@ -138,7 +147,7 @@ export class RealtimeService {
 
       socket.on(
         'chat:send',
-        (
+        async (
           payload: { conversationId?: string; content?: string },
           ack?: (res: unknown) => void
         ) => {
@@ -149,7 +158,7 @@ export class RealtimeService {
               ack?.({ ok: false, error: 'Nội dung tin nhắn không hợp lệ' });
               return;
             }
-            const message = handlers.sendMessage(convId, content, user);
+            const message = await handlers.sendMessage(convId, content, user);
             ack?.({ ok: true, message });
           } catch (err) {
             ack?.({

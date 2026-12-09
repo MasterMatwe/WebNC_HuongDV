@@ -36,13 +36,12 @@ export class HealthController {
         }
 
         const started = Date.now();
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3000);
         try {
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 3000);
           const res = await fetch(`${svc.baseUrl}${svc.healthPath || '/health'}`, {
             signal: controller.signal,
           });
-          clearTimeout(timeout);
 
           const latencyMs = Date.now() - started;
           if (!res.ok) {
@@ -83,6 +82,8 @@ export class HealthController {
             url: svc.baseUrl,
             description: svc.description,
           };
+        } finally {
+          clearTimeout(timeout);
         }
       })
     );

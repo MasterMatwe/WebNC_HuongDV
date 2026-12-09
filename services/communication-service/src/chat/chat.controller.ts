@@ -20,8 +20,8 @@ export class ChatController {
   constructor(@Inject(ChatService) private readonly chatService: ChatService) {}
 
   @Get('conversations/user/:userId')
-  listForUser(@Param('userId') userId: string) {
-    const items = this.chatService.listConversationsForUser(userId);
+  async listForUser(@Param('userId') userId: string) {
+    const items = await this.chatService.listConversationsForUser(userId);
     return {
       success: true,
       data: { items, total: items.length },
@@ -30,7 +30,7 @@ export class ChatController {
   }
 
   @Post('conversations')
-  startConversation(
+  async startConversation(
     @Body() body: unknown,
     @Headers('x-user-id') userId?: string,
     @Headers('x-user-name') userName?: string,
@@ -49,7 +49,7 @@ export class ChatController {
       });
     }
 
-    const data = this.chatService.startOrGetConversation(parsed.data, {
+    const data = await this.chatService.startOrGetConversation(parsed.data, {
       userId,
       userName: decodeURIComponent(userName || 'Thành viên'),
       role: (role as 'GUEST' | 'HOST' | 'ADMIN') || 'GUEST',
@@ -63,7 +63,7 @@ export class ChatController {
   }
 
   @Get('conversations/:id/messages')
-  getMessages(
+  async getMessages(
     @Param('id') id: string,
     @Headers('x-user-id') userId?: string,
     @Headers('x-user-role') role?: string
@@ -72,7 +72,10 @@ export class ChatController {
       throw new UnauthorizedException('Vui lòng đăng nhập');
     }
 
-    const data = this.chatService.getConversationMessages(id, { userId, role });
+    const data = await this.chatService.getConversationMessages(id, {
+      userId,
+      role,
+    });
     return {
       success: true,
       data,
@@ -81,7 +84,7 @@ export class ChatController {
   }
 
   @Post('conversations/:id/messages')
-  sendMessage(
+  async sendMessage(
     @Param('id') id: string,
     @Body() body: unknown,
     @Headers('x-user-id') userId?: string,
@@ -101,7 +104,7 @@ export class ChatController {
       });
     }
 
-    const message = this.chatService.sendMessage(id, parsed.data, {
+    const message = await this.chatService.sendMessage(id, parsed.data, {
       userId,
       userName: decodeURIComponent(userName || 'Thành viên'),
       role,

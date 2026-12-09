@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from 'react';
 import { io, Socket } from 'socket.io-client';
@@ -30,8 +31,11 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const [connected, setConnected] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
 
+  const userId = user?.id ?? null;
+  const userFullName = user?.fullName ?? undefined;
+
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       setSocket(null);
       setConnected(false);
       setOnlineUserIds([]);
@@ -59,7 +63,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
           transports: ['websocket', 'polling'],
           auth: {
             token,
-            fullName: user?.fullName,
+            fullName: userFullName,
           },
           reconnection: true,
           reconnectionDelay: 1500,
@@ -102,17 +106,20 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       setSocket(null);
       setConnected(false);
     };
-  }, [user]);
+  }, [userId, userFullName]);
 
   const isUserOnline = useCallback(
-    (userId?: string) => Boolean(userId && onlineUserIds.includes(userId)),
+    (id?: string) => Boolean(id && onlineUserIds.includes(id)),
     [onlineUserIds]
   );
 
+  const value = useMemo(
+    () => ({ socket, connected, onlineUserIds, isUserOnline }),
+    [socket, connected, onlineUserIds, isUserOnline]
+  );
+
   return (
-    <RealtimeContext.Provider
-      value={{ socket, connected, onlineUserIds, isUserOnline }}
-    >
+    <RealtimeContext.Provider value={value}>
       {children}
     </RealtimeContext.Provider>
   );

@@ -9,6 +9,13 @@ import {
 const API_GATEWAY_URL =
   process.env.API_GATEWAY_URL || 'http://localhost:4000';
 
+// Coalesce concurrent refresh requests sharing the same refreshToken so
+// parallel API calls on a page (e.g. Promise.all) never race and revoke each other.
+const inFlightRefreshes = new Map<
+  string,
+  Promise<AuthSuccessPayload['tokens'] | null>
+>();
+
 export interface GatewayFetchResult<T = unknown> {
   ok: boolean;
   status: number;
@@ -22,6 +29,7 @@ export async function callGateway<T = unknown>(
     body?: unknown;
     accessToken?: string;
     headers?: Record<string, string | undefined>;
+    timeoutMs?: number;
   } = {}
 ): Promise<GatewayFetchResult<T>> {
   const url = `${API_GATEWAY_URL}${path}`;
@@ -46,6 +54,7 @@ export async function callGateway<T = unknown>(
       body:
         options.body !== undefined ? JSON.stringify(options.body) : undefined,
       cache: 'no-store',
+      signal: AbortSignal.timeout(options.timeoutMs ?? 12_000),
     });
 
     const text = await response.text();
@@ -70,11 +79,36 @@ export async function callGateway<T = unknown>(
         error: {
           code: 'GATEWAY_UNAVAILABLE',
           message:
-            'Không thể kết nối tới API Gateway. Vui lòng đảm bảo các microservice đang chạy.',
+            'Không thể kết nối tới máy chủ xử lý. Vui lòng thử lại sau giây lát.',
         },
       } as T,
     };
   }
+}
+
+async function refreshTokensCoalesced(
+  refreshToken: string
+): Promise<AuthSuccessPayload['tokens'] | null> {
+  const existing = inFlightRefreshes.get(refreshToken);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = (async () => {
+    const refreshed = await callGateway<ApiSuccessResponse<AuthSuccessPayload>>(
+      '/api/v1/auth/refresh',
+      { method: 'POST', body: { refreshToken } }
+    );
+    if (refreshed.ok && refreshed.body?.data?.tokens) {
+      return refreshed.body.data.tokens;
+    }
+    return null;
+  })().finally(() => {
+    inFlightRefreshes.delete(refreshToken);
+  });
+
+  inFlightRefreshes.set(refreshToken, promise);
+  return promise;
 }
 
 export async function proxyAuthenticatedGateway(
@@ -91,13 +125,9 @@ export async function proxyAuthenticatedGateway(
   let refreshedTokens: AuthSuccessPayload['tokens'] | null = null;
 
   if (!accessToken && refreshToken) {
-    const refreshed = await callGateway<ApiSuccessResponse<AuthSuccessPayload>>(
-      '/api/v1/auth/refresh',
-      { method: 'POST', body: { refreshToken } }
-    );
-    if (refreshed.ok) {
-      accessToken = refreshed.body.data.tokens.accessToken;
-      refreshedTokens = refreshed.body.data.tokens;
+    refreshedTokens = await refreshTokensCoalesced(refreshToken);
+    if (refreshedTokens) {
+      accessToken = refreshedTokens.accessToken;
     }
   }
 
@@ -117,12 +147,8 @@ export async function proxyAuthenticatedGateway(
   });
 
   if (result.status === 401 && refreshToken && !refreshedTokens) {
-    const refreshed = await callGateway<ApiSuccessResponse<AuthSuccessPayload>>(
-      '/api/v1/auth/refresh',
-      { method: 'POST', body: { refreshToken } }
-    );
-    if (refreshed.ok) {
-      refreshedTokens = refreshed.body.data.tokens;
+    refreshedTokens = await refreshTokensCoalesced(refreshToken);
+    if (refreshedTokens) {
       result = await callGateway(path, {
         ...options,
         accessToken: refreshedTokens.accessToken,

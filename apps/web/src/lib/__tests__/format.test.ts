@@ -5,6 +5,7 @@ import {
   formatVnd,
   numberToVietnameseWords,
   parseDMYToIso,
+  toLocalIsoDate,
 } from '@/lib/format';
 import {
   isApiErrorResponse,
@@ -64,6 +65,11 @@ describe('Date dd/mm/yyyy helpers', () => {
     expect(parseDMYToIso('31/02/2026')).toBeNull();
     expect(parseDMYToIso('99/99/2026')).toBeNull();
     expect(parseDMYToIso('invalid')).toBeNull();
+  });
+
+  it('formats local calendar dates without UTC timezone shift', () => {
+    const earlyMorning = new Date(2026, 11, 10, 0, 30, 0);
+    expect(toLocalIsoDate(earlyMorning)).toBe('2026-12-10');
   });
 });
 

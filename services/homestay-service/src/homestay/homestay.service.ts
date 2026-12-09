@@ -114,6 +114,21 @@ export class HomestayService {
     return updated;
   }
 
+  async syncRating(
+    id: string,
+    rating: number,
+    reviewCount: number
+  ): Promise<Homestay | null> {
+    const updated = await this.repo.update(id, {
+      rating: Math.max(0, Math.min(5, Math.round(rating * 10) / 10)),
+      reviewCount: Math.max(0, Math.floor(reviewCount)),
+    });
+    if (updated) {
+      await this.notifySearchCacheInvalidation();
+    }
+    return updated;
+  }
+
   async delete(
     id: string,
     actor: { userId: string; role: string }
@@ -143,6 +158,7 @@ export class HomestayService {
     try {
       await fetch(`${this.searchServiceUrl}/search/invalidate-cache`, {
         method: 'POST',
+        signal: AbortSignal.timeout(4000),
       });
     } catch {
       this.logger.debug(

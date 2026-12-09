@@ -21,8 +21,8 @@ export class NotificationController {
   ) {}
 
   @Get('user/:userId')
-  listForUser(@Param('userId') userId: string) {
-    const data = this.notificationService.listForUser(userId);
+  async listForUser(@Param('userId') userId: string) {
+    const data = await this.notificationService.listForUser(userId);
     return {
       success: true,
       data,
@@ -31,14 +31,14 @@ export class NotificationController {
   }
 
   @Patch(':id/read')
-  markRead(
+  async markRead(
     @Param('id') id: string,
     @Headers('x-user-id') userId?: string
   ) {
     if (!userId) {
       throw new UnauthorizedException('Vui lòng đăng nhập');
     }
-    const item = this.notificationService.markRead(id, userId);
+    const item = await this.notificationService.markRead(id, userId);
     return {
       success: true,
       data: { notification: item },
@@ -47,8 +47,8 @@ export class NotificationController {
   }
 
   @Patch('user/:userId/read-all')
-  markAllRead(@Param('userId') userId: string) {
-    const result = this.notificationService.markAllRead(userId);
+  async markAllRead(@Param('userId') userId: string) {
+    const result = await this.notificationService.markAllRead(userId);
     return {
       success: true,
       data: result,
@@ -57,7 +57,7 @@ export class NotificationController {
   }
 
   @Post('internal')
-  createInternal(
+  async createInternal(
     @Body()
     body: {
       userId?: string;
@@ -70,7 +70,7 @@ export class NotificationController {
     if (!body?.userId || !body?.title || !body?.message) {
       throw new BadRequestException('Thiếu thông tin tạo thông báo nội bộ');
     }
-    const notification = this.notificationService.create({
+    const notification = await this.notificationService.create({
       userId: body.userId,
       type: body.type || 'SYSTEM',
       title: body.title,

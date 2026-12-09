@@ -86,6 +86,30 @@ export class HomestayController {
     };
   }
 
+  @Patch('internal/:id/rating')
+  async syncRating(
+    @Param('id') id: string,
+    @Body() body: { rating?: unknown; reviewCount?: unknown }
+  ) {
+    if (
+      typeof body?.rating !== 'number' ||
+      typeof body?.reviewCount !== 'number'
+    ) {
+      throw new BadRequestException('Thông tin đồng bộ đánh giá không hợp lệ');
+    }
+
+    const homestay = await this.homestayService.syncRating(
+      id,
+      body.rating,
+      body.reviewCount
+    );
+    return {
+      success: true,
+      data: { homestay },
+      meta: { timestamp: new Date().toISOString() },
+    };
+  }
+
   @Patch(':id')
   async update(
     @Param('id') id: string,

@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from 'react';
 import { UserPublicProfile } from '@homestay/shared-types';
@@ -51,12 +52,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const value = useMemo(
+    () => ({ user, loading, setUser, refreshUser, logout }),
+    [user, loading, refreshUser, logout]
+  );
+
   return (
-    <AuthContext.Provider
-      value={{ user, loading, setUser, refreshUser, logout }}
-    >
-      {children}
-    </AuthContext.Provider>
+    <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
   );
 }
 

@@ -494,9 +494,7 @@ export default function HostHomestaysPage() {
         </h1>
         <p className="mt-2 text-sm text-stone-500">
           Tài khoản hiện tại của bạn đang ở vai trò Khách thuê. Hãy đăng ký tài
-          khoản Chủ Homestay hoặc đăng nhập bằng tài khoản mẫu{' '}
-          <code className="font-bold">chuhomestay / 123456</code> để trải nghiệm
-          đăng và quản lý phòng.
+          khoản Chủ Homestay để đăng và quản lý phòng của bạn.
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Link

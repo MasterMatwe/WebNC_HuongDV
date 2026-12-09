@@ -204,13 +204,24 @@ export const PAYMENT_STATUS_META: Record<
   },
 };
 
+/**
+ * Format a Date object into local calendar ISO date "YYYY-MM-DD"
+ * (avoids UTC off-by-one shift between 00:00 and 06:59 Vietnam time).
+ */
+export function toLocalIsoDate(date: Date): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 export function getDefaultDates(): { checkIn: string; checkOut: string } {
   const now = new Date();
-  const inDate = new Date(now.getTime() + 2 * 86_400_000);
-  const outDate = new Date(now.getTime() + 4 * 86_400_000);
+  const inDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2);
+  const outDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 4);
   return {
-    checkIn: inDate.toISOString().slice(0, 10),
-    checkOut: outDate.toISOString().slice(0, 10),
+    checkIn: toLocalIsoDate(inDate),
+    checkOut: toLocalIsoDate(outDate),
   };
 }
 

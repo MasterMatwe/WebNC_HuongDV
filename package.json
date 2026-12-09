@@ -24,10 +24,16 @@
     "build": "npm run build:packages && npm run build:services && npm run build --workspace=@homestay/web",
     "typecheck": "npm run build:packages && npm run typecheck --workspace=@homestay/auth-service && npm run typecheck --workspace=@homestay/homestay-service && npm run typecheck --workspace=@homestay/search-service && npm run typecheck --workspace=@homestay/booking-service && npm run typecheck --workspace=@homestay/review-service && npm run typecheck --workspace=@homestay/communication-service && npm run typecheck --workspace=@homestay/payment-service && npm run typecheck --workspace=@homestay/api-gateway && npm run typecheck --workspace=@homestay/web",
     "test": "npm run test --workspace=@homestay/web",
-    "test:coverage": "npm run test:coverage --workspace=@homestay/web"
+    "test:coverage": "npm run test:coverage --workspace=@homestay/web",
+    "db:create-admin": "node scripts/create-admin.mjs",
+    "db:seed": "node scripts/seed-db.mjs",
+    "db:reset": "node scripts/reset-db.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
     "typescript": "^5.8.2"
+  },
+  "dependencies": {
+    "mongoose": "^9.13.3"
   }
 }

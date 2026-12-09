@@ -56,19 +56,18 @@ export function LoginForm() {
       }
 
       setUser(json.data.user);
-      router.push('/dashboard');
+      const rawNext = searchParams.get('next');
+      const safeNext =
+        rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//')
+          ? rawNext
+          : '/dashboard';
+      router.push(safeNext);
       router.refresh();
     } catch {
       setErrorMessage('Không thể kết nối tới máy chủ. Vui lòng thử lại.');
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const fillDemo = (demoUsername: string, demoPassword = '123456') => {
-    setUsername(demoUsername);
-    setPassword(demoPassword);
-    setErrorMessage(null);
   };
 
   return (
@@ -97,7 +96,7 @@ export function LoginForm() {
               id="login-username"
               type="text"
               autoComplete="username"
-              placeholder="Ví dụ: khachhang hoặc chuhomestay"
+              placeholder="Nhập tên đăng nhập của bạn"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="w-full rounded-xl border border-stone-200 bg-stone-50/50 py-2.5 pl-10 pr-4 text-sm text-stone-900 outline-none transition-all placeholder:text-stone-400 focus:border-[#1f4d3a] focus:bg-white focus:ring-4 focus:ring-[#1f4d3a]/10"
@@ -134,36 +133,6 @@ export function LoginForm() {
               ) : (
                 <Eye className="h-4 w-4" />
               )}
-            </button>
-          </div>
-        </div>
-
-        {/* Helpful quick-fill demo accounts for testing without DB */}
-        <div className="rounded-xl border border-stone-200/80 bg-[#faf8f5] p-3">
-          <p className="text-xs font-medium text-stone-500">
-            Tài khoản mẫu có sẵn (In-Memory):
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemo('khachhang', '123456')}
-              className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 transition-colors hover:border-[#1f4d3a] hover:text-[#1f4d3a] cursor-pointer"
-            >
-              khachhang (Khách)
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('chuhomestay', '123456')}
-              className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 transition-colors hover:border-[#1f4d3a] hover:text-[#1f4d3a] cursor-pointer"
-            >
-              chuhomestay (Chủ nhà)
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('admin', 'admin123')}
-              className="rounded-lg border border-stone-900/20 bg-stone-900 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-stone-800 cursor-pointer"
-            >
-              admin (Quản trị viên)
             </button>
           </div>
         </div>

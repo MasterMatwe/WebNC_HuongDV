@@ -65,13 +65,27 @@ export class AuthService {
     }
 
     const passwordHash = this.passwordService.hash(input.password);
-    const created = await this.authRepo.createUser({
-      username: input.username,
-      fullName: input.fullName,
-      email: cleanEmail,
-      passwordHash,
-      role: input.role,
-    });
+    let created: UserRecord;
+    try {
+      created = await this.authRepo.createUser({
+        username: input.username,
+        fullName: input.fullName,
+        email: cleanEmail,
+        passwordHash,
+        role: input.role,
+      });
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? (err as { code?: number }).code
+          : undefined;
+      if (code === 11000) {
+        throw new ConflictException(
+          'Tên đăng nhập hoặc email này đã được sử dụng, vui lòng chọn thông tin khác'
+        );
+      }
+      throw err;
+    }
 
     await this.emitUserRegistered(created, 'local');
     return this.buildAuthPayload(created);
@@ -152,9 +166,10 @@ export class AuthService {
       socialProfile.providerUserId
     );
 
-    if (!user && socialProfile.email) {
+    // Security: never auto-link OAuth accounts to ADMIN users or in demo mode
+    if (!user && socialProfile.email && status.mode === 'live') {
       const existingByEmail = await this.authRepo.findByEmail(socialProfile.email);
-      if (existingByEmail) {
+      if (existingByEmail && existingByEmail.role !== 'ADMIN') {
         user = await this.authRepo.linkOAuthAccount(existingByEmail.id, {
           provider: socialProfile.provider,
           providerUserId: socialProfile.providerUserId,
@@ -196,13 +211,11 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token không hợp lệ');
     }
 
-    const stored = await this.authRepo.findRefreshToken(payload.jti);
-    if (!stored || stored.revoked || stored.expiresAt < Date.now()) {
+    // Atomic single-use token rotation prevents concurrent refresh replay
+    const consumed = await this.authRepo.consumeRefreshToken(payload.jti);
+    if (!consumed) {
       throw new UnauthorizedException('Phiên đăng nhập đã hết hạn hoặc bị thu hồi');
     }
-
-    // Rotate refresh token
-    await this.authRepo.revokeRefreshToken(payload.jti);
 
     const user = await this.authRepo.findById(payload.sub);
     if (!user) {

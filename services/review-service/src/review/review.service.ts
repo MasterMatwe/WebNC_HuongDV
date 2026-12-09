@@ -27,6 +27,8 @@ function round1(value: number): number {
 @Injectable()
 export class ReviewService {
   private readonly logger = new Logger(ReviewService.name);
+  private readonly homestayServiceUrl =
+    process.env.HOMESTAY_SERVICE_URL || 'http://localhost:4002';
   private readonly commServiceUrl =
     process.env.COMMUNICATION_SERVICE_URL || 'http://localhost:4006';
 
@@ -117,6 +119,9 @@ export class ReviewService {
       `[EVENT EMITTED] review.rating.submitted -> homestay=${saved.homestayId} rating=${saved.overallRating}`
     );
 
+    // Sync aggregated rating & reviewCount back to homestay-service so cards stay accurate
+    await this.syncHomestayRating(saved.homestayId);
+
     if (input.hostId && input.hostId !== author.userId) {
       await this.pushNotification({
         userId: input.hostId,
@@ -146,6 +151,16 @@ export class ReviewService {
     const existing = await this.repo.findById(reviewId);
     if (!existing) {
       throw new NotFoundException('Không tìm thấy đánh giá này');
+    }
+
+    // Ownership RBAC check: HOST may only reply to reviews on their own homestay
+    if (actor.role !== 'ADMIN') {
+      const ownerHostId = await this.fetchHomestayHostId(existing.homestayId);
+      if (ownerHostId && ownerHostId !== actor.userId) {
+        throw new ForbiddenException(
+          'Bạn chỉ có thể phản hồi đánh giá thuộc homestay của mình'
+        );
+      }
     }
 
     const updated = await this.repo.addHostReply(reviewId, {
@@ -181,6 +196,48 @@ export class ReviewService {
     };
   }
 
+  private async syncHomestayRating(homestayId: string): Promise<void> {
+    try {
+      const allReviews = await this.repo.findByHomestayId(homestayId);
+      if (allReviews.length === 0) return;
+      const sum = allReviews.reduce((acc, r) => acc + r.overallRating, 0);
+      const averageRating = round1(sum / allReviews.length);
+
+      await fetch(
+        `${this.homestayServiceUrl}/homestays/internal/${encodeURIComponent(homestayId)}/rating`,
+        {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            rating: averageRating,
+            reviewCount: allReviews.length,
+          }),
+          signal: AbortSignal.timeout(4000),
+        }
+      );
+    } catch {
+      this.logger.debug(
+        `Homestay service unavailable for rating sync on ${homestayId}`
+      );
+    }
+  }
+
+  private async fetchHomestayHostId(homestayId: string): Promise<string | null> {
+    try {
+      const res = await fetch(
+        `${this.homestayServiceUrl}/homestays/${encodeURIComponent(homestayId)}`,
+        { signal: AbortSignal.timeout(4000) }
+      );
+      if (!res.ok) return null;
+      const json = (await res.json()) as {
+        data?: { homestay?: { hostId?: string } };
+      };
+      return json?.data?.homestay?.hostId || null;
+    } catch {
+      return null;
+    }
+  }
+
   private async pushNotification(payload: {
     userId: string;
     type: string;
@@ -193,6 +250,7 @@ export class ReviewService {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(4000),
       });
     } catch {
       this.logger.debug('Communication service unavailable for review notification');

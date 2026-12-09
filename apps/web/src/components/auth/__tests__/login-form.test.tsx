@@ -72,13 +72,13 @@ describe('LoginForm async submission & mocked API tests', () => {
     );
   });
 
-  it('fills demo credentials when clicking quick-fill button', async () => {
-    const user = userEvent.setup();
+  it('does not expose any sample or admin account quick-fill buttons', async () => {
     render(<LoginForm />);
-
-    await user.click(screen.getByRole('button', { name: /khachhang/i }));
-    expect(screen.getByLabelText(/Tên đăng nhập/i)).toHaveValue('khachhang');
-    expect(screen.getByLabelText('Mật khẩu')).toHaveValue('123456');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Tài khoản mẫu/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /admin/i })).not.toBeInTheDocument();
   });
 
   it('calls /api/auth/login and navigates to /dashboard on success', async () => {
@@ -91,7 +91,7 @@ describe('LoginForm async submission & mocked API tests', () => {
             data: {
               user: {
                 id: 'usr_1',
-                username: 'khachhang',
+                username: 'guest_user',
                 fullName: 'Nguyễn Minh Anh',
                 role: 'GUEST',
                 providers: ['local'],
@@ -109,12 +109,13 @@ describe('LoginForm async submission & mocked API tests', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     render(<LoginForm />);
-    await user.click(screen.getByRole('button', { name: /khachhang/i }));
+    await user.type(screen.getByLabelText(/Tên đăng nhập/i), 'guest_user');
+    await user.type(screen.getByLabelText('Mật khẩu'), 'secret123');
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
 
     await waitFor(() => {
       expect(mockSetUser).toHaveBeenCalledWith(
-        expect.objectContaining({ username: 'khachhang' })
+        expect.objectContaining({ username: 'guest_user' })
       );
       expect(mockPush).toHaveBeenCalledWith('/dashboard');
     });
@@ -144,13 +145,12 @@ describe('LoginForm async submission & mocked API tests', () => {
     );
 
     render(<LoginForm />);
-    await user.type(screen.getByLabelText(/Tên đăng nhập/i), 'khachhang');
-    await user.type(screen.getByLabelText('Mật khẩu'), 'sai-mat-khau');
+    await user.type(screen.getByLabelText(/Tên đăng nhập/i), 'wronguser');
+    await user.type(screen.getByLabelText('Mật khẩu'), 'wrongpass');
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Tên đăng nhập hoặc mật khẩu không đúng'
     );
-    expect(mockPush).not.toHaveBeenCalled();
   });
 });

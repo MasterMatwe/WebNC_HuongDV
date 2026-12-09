@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -64,6 +64,7 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
   const [submitting, setSubmitting] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(15 * 60);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const loadedBookingRef = useRef<string | null>(null);
 
   const createOrSwitchIntent = useCallback(
     async (method: PaymentMethod) => {
@@ -166,10 +167,12 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
   }, [authLoading, userId, router, bookingId]);
 
   useEffect(() => {
-    if (userId) {
-      loadCheckoutData();
-    }
-  }, [userId, loadCheckoutData]);
+    if (!userId) return;
+    const key = `${userId}:${bookingId}`;
+    if (loadedBookingRef.current === key) return;
+    loadedBookingRef.current = key;
+    loadCheckoutData();
+  }, [userId, bookingId, loadCheckoutData]);
 
   // Live 1-second countdown timer while awaiting online payment
   useEffect(() => {
@@ -206,11 +209,11 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
   const handleConfirmSandbox = async (
     outcome: 'SUCCESS' | 'FAILED' | 'CANCELLED'
   ) => {
+    const desiredMethod: PaymentMethod =
+      selectedGroup === 'WALLET' ? walletProvider : 'VIETQR';
     let activePayment = payment;
-    if (!activePayment) {
-      const method: PaymentMethod =
-        selectedGroup === 'WALLET' ? walletProvider : 'VIETQR';
-      activePayment = await createOrSwitchIntent(method);
+    if (!activePayment || activePayment.method !== desiredMethod) {
+      activePayment = await createOrSwitchIntent(desiredMethod);
     }
     if (!activePayment) return;
 
@@ -513,7 +516,7 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
                       Ví điện tử
                     </span>
                     <span className="mt-0.5 text-[11px] text-stone-500">
-                      MoMo / VNPay (Mô phỏng Sandbox)
+                      Thanh toán nhanh qua MoMo / VNPay
                     </span>
                   </button>
 
@@ -559,29 +562,19 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
                           Gia hạn phiên giữ chỗ 15 phút
                         </button>
                       ) : (
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={() => handleConfirmSandbox('SUCCESS')}
-                            className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1f4d3a] px-5 py-3 text-sm font-bold text-white hover:bg-[#173b2c] disabled:opacity-60 cursor-pointer"
-                          >
-                            {submitting ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="h-4 w-4" />
-                            )}
-                            Xác nhận đã chuyển khoản (Sandbox)
-                          </button>
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={() => handleConfirmSandbox('FAILED')}
-                            className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-60 cursor-pointer"
-                          >
-                            Mô phỏng lỗi
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleConfirmSandbox('SUCCESS')}
+                          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1f4d3a] px-5 py-3 text-sm font-bold text-white hover:bg-[#173b2c] disabled:opacity-60 cursor-pointer"
+                        >
+                          {submitting ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-4 w-4" />
+                          )}
+                          Xác nhận đã chuyển khoản
+                        </button>
                       )}
                     </div>
                   )}
@@ -638,11 +631,8 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-bold text-stone-800">
                             {walletProvider === 'MOMO'
-                              ? 'Cổng giả lập Ví MoMo Sandbox'
-                              : 'Cổng giả lập VNPay Sandbox'}
-                          </span>
-                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                            Sandbox Mode
+                              ? 'Thông tin thanh toán Ví MoMo'
+                              : 'Thông tin thanh toán cổng VNPay'}
                           </span>
                         </div>
                         {payment?.wallet && (
@@ -654,9 +644,6 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
                               </span>
                             </p>
                             <p>Nội dung: {payment.wallet.description}</p>
-                            <p className="text-[11px] italic text-stone-500">
-                              {payment.wallet.sandboxNote}
-                            </p>
                           </div>
                         )}
                       </div>
@@ -698,15 +685,7 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
                             onClick={() => handleConfirmSandbox('CANCELLED')}
                             className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60 cursor-pointer"
                           >
-                            Hủy GD
-                          </button>
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={() => handleConfirmSandbox('FAILED')}
-                            className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-60 cursor-pointer"
-                          >
-                            Mô phỏng lỗi
+                            Hủy giao dịch
                           </button>
                         </div>
                       )}

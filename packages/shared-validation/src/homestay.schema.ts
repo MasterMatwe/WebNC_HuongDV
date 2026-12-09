@@ -51,12 +51,12 @@ export const createHomestaySchema = z.object({
     .number()
     .int()
     .min(100000, 'Giá phòng tối thiểu 100.000đ/đêm')
-    .max(50000000, 'Giá phòng tối đa 50.000.000đ/đêm'),
+    .max(999_999_999_999_999, 'Giá phòng vượt quá giới hạn cho phép'),
   cleaningFee: z.coerce
     .number()
     .int()
     .min(0, 'Phí dọn dẹp không hợp lệ')
-    .max(5000000)
+    .max(999_999_999_999_999, 'Phí dọn dẹp vượt quá giới hạn cho phép')
     .default(100000),
   maxGuests: z.coerce
     .number()

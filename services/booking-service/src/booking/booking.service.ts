@@ -38,6 +38,12 @@ function rangesOverlap(
   return startA < endB && startB < endA;
 }
 
+function getTodayVietnamIsoDate(): string {
+  // Compute current calendar date in UTC+7 (Vietnam timezone)
+  const vnTime = new Date(Date.now() + 7 * 3_600_000);
+  return vnTime.toISOString().slice(0, 10);
+}
+
 function calculateNights(checkIn: string, checkOut: string): number {
   const start = new Date(`${checkIn}T00:00:00Z`).getTime();
   const end = new Date(`${checkOut}T00:00:00Z`).getTime();
@@ -129,6 +135,11 @@ export class BookingService {
     guest: { userId: string; userName: string }
   ): Promise<Booking> {
     const nights = calculateNights(input.checkIn, input.checkOut);
+    if (input.checkIn < getTodayVietnamIsoDate()) {
+      throw new BadRequestException(
+        'Ngày nhận phòng không thể ở trong quá khứ'
+      );
+    }
     const homestay = await this.fetchHomestay(input.homestayId);
 
     if (input.guests > homestay.maxGuests) {
@@ -285,6 +296,12 @@ export class BookingService {
       throw new BadRequestException('Đơn đặt phòng này đã bị hủy trước đó');
     }
 
+    if (booking.status === 'COMPLETED') {
+      throw new BadRequestException(
+        'Đơn đặt phòng đã hoàn tất nên không thể thay đổi trạng thái'
+      );
+    }
+
     const updated = await this.repo.updateStatus(bookingId, status);
     if (!updated) {
       throw new NotFoundException('Không thể cập nhật trạng thái đơn đặt phòng');
@@ -337,6 +354,7 @@ export class BookingService {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ reason }),
+          signal: AbortSignal.timeout(5000),
         }
       );
     } catch {
@@ -358,6 +376,7 @@ export class BookingService {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(4000),
       });
     } catch {
       this.logger.debug('Communication service unavailable for booking notification');
@@ -390,7 +409,8 @@ export class BookingService {
     let res: Response;
     try {
       res = await fetch(
-        `${this.homestayServiceUrl}/homestays/${encodeURIComponent(idOrSlug)}`
+        `${this.homestayServiceUrl}/homestays/${encodeURIComponent(idOrSlug)}`,
+        { signal: AbortSignal.timeout(5000) }
       );
     } catch {
       throw new BadRequestException(

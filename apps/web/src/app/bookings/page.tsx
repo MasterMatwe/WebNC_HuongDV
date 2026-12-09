@@ -86,19 +86,26 @@ export default function BookingsPage() {
       }
 
       const nextMap: Record<string, PaymentTransaction> = {};
+      const mergePayments = (items: PaymentTransaction[]) => {
+        for (const p of items) {
+          const existing = nextMap[p.bookingId];
+          if (
+            !existing ||
+            new Date(p.updatedAt).getTime() >=
+              new Date(existing.updatedAt).getTime()
+          ) {
+            nextMap[p.bookingId] = p;
+          }
+        }
+      };
+
       if (myPaymentsRes.ok) {
         const mpJson = await myPaymentsRes.json();
-        const items: PaymentTransaction[] = mpJson?.data?.items || [];
-        for (const p of items) {
-          nextMap[p.bookingId] = p;
-        }
+        mergePayments(mpJson?.data?.items || []);
       }
       if (hostPaymentsRes && hostPaymentsRes.ok) {
         const hpJson = await hostPaymentsRes.json();
-        const items: PaymentTransaction[] = hpJson?.data?.items || [];
-        for (const p of items) {
-          nextMap[p.bookingId] = p;
-        }
+        mergePayments(hpJson?.data?.items || []);
         if (hpJson?.data?.summary) {
           setHostRevenue(hpJson.data.summary);
         }
@@ -333,15 +340,30 @@ export default function BookingsPage() {
             const statusMeta = BOOKING_STATUS_META[booking.status];
             const payment = paymentsByBooking[booking.id] || null;
             const effectivePayStatus =
-              payment?.status || booking.paymentStatus || 'UNPAID';
+              booking.paymentStatus &&
+              booking.paymentStatus !== 'UNPAID' &&
+              (!payment ||
+                (booking.paymentId && payment.id !== booking.paymentId))
+                ? booking.paymentStatus
+                : payment?.status || booking.paymentStatus || 'UNPAID';
             const payMeta = PAYMENT_STATUS_META[effectivePayStatus];
-            const effectiveMethod = payment?.method || booking.paymentMethod;
+            const effectiveMethod =
+              booking.paymentMethod &&
+              (!payment ||
+                (booking.paymentId && payment.id !== booking.paymentId))
+                ? booking.paymentMethod
+                : payment?.method || booking.paymentMethod;
             const isBusy = updatingId === booking.id;
+
+            const isCashOnArrival =
+              effectivePayStatus === 'PAY_AT_PROPERTY' ||
+              effectiveMethod === 'CASH_ON_ARRIVAL';
 
             const canPayOnline =
               activeTab === 'guest' &&
               booking.status !== 'CANCELLED' &&
               booking.status !== 'COMPLETED' &&
+              !isCashOnArrival &&
               (effectivePayStatus === 'UNPAID' ||
                 effectivePayStatus === 'PENDING' ||
                 effectivePayStatus === 'FAILED' ||
@@ -422,7 +444,11 @@ export default function BookingsPage() {
                         </span>
                         {effectiveMethod && (
                           <span className="inline-flex items-center gap-1.5 font-semibold text-stone-500">
-                            <CreditCard className="h-4 w-4 text-[#d96b43]" />
+                            {effectiveMethod === 'CASH_ON_ARRIVAL' ? (
+                              <Banknote className="h-4 w-4 text-emerald-600" />
+                            ) : (
+                              <CreditCard className="h-4 w-4 text-[#d96b43]" />
+                            )}
                             {PAYMENT_METHOD_LABELS[effectiveMethod]}
                           </span>
                         )}

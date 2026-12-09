@@ -34,6 +34,19 @@ function MessagesContent() {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTypingSentRef = useRef(false);
+  const latestConvIdRef = useRef<string | null>(selectedId);
+
+  useEffect(() => {
+    latestConvIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const loadConversations = useCallback(async () => {
     if (!user) return;
@@ -55,7 +68,7 @@ function MessagesContent() {
       `/api/chat/conversations/${encodeURIComponent(convId)}/messages`,
       { cache: 'no-store' }
     );
-    if (res.ok) {
+    if (res.ok && latestConvIdRef.current === convId) {
       const json = await res.json();
       setActiveConv(json.data.conversation);
       setMessages(json.data.messages || []);
@@ -187,37 +200,49 @@ function MessagesContent() {
       isTypingSentRef.current = false;
     }
 
+    const sendViaHttpFallback = async () => {
+      const res = await fetch(
+        `/api/chat/conversations/${encodeURIComponent(selectedId)}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-user-name': encodeURIComponent(user.fullName),
+          },
+          body: JSON.stringify({ content: textToSend }),
+        }
+      );
+      if (res.ok) {
+        setDraft('');
+        await Promise.all([loadMessages(selectedId), loadConversations()]);
+      }
+    };
+
     try {
       if (socket && connected) {
-        // Instant send over WebSocket
-        await new Promise<void>((resolve, reject) => {
-          socket.emit(
-            'chat:send',
-            { conversationId: selectedId, content: textToSend },
-            (ack?: { ok?: boolean; error?: string }) => {
-              if (ack?.ok) resolve();
-              else reject(new Error(ack?.error || 'Gửi thất bại'));
-            }
-          );
-        });
-        setDraft('');
-      } else {
-        // Graceful HTTP fallback if socket is reconnecting
-        const res = await fetch(
-          `/api/chat/conversations/${encodeURIComponent(selectedId)}/messages`,
-          {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'x-user-name': encodeURIComponent(user.fullName),
-            },
-            body: JSON.stringify({ content: textToSend }),
-          }
-        );
-        if (res.ok) {
+        try {
+          // Instant send over WebSocket with 5s ack timeout
+          await new Promise<void>((resolve, reject) => {
+            const ackTimer = setTimeout(
+              () => reject(new Error('WS_TIMEOUT')),
+              5000
+            );
+            socket.emit(
+              'chat:send',
+              { conversationId: selectedId, content: textToSend },
+              (ack?: { ok?: boolean; error?: string }) => {
+                clearTimeout(ackTimer);
+                if (ack?.ok) resolve();
+                else reject(new Error(ack?.error || 'Gửi thất bại'));
+              }
+            );
+          });
           setDraft('');
-          await Promise.all([loadMessages(selectedId), loadConversations()]);
+        } catch {
+          await sendViaHttpFallback();
         }
+      } else {
+        await sendViaHttpFallback();
       }
     } finally {
       setSending(false);
