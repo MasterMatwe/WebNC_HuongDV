@@ -67,7 +67,7 @@ export default function HomePage() {
   return (
     <div>
       {/* Hero Section */}
-      <section className="relative overflow-hidden border-b border-stone-200/70 bg-gradient-to-b from-[#f3efe8] to-[#faf8f5]">
+      <section className="relative overflow-hidden border-b border-stone-200/70 bg-linear-to-b from-[#f3efe8] to-[#faf8f5]">
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
           <div className="mx-auto max-w-3xl text-center">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1f4d3a]/20 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1f4d3a] shadow-xs">
@@ -140,7 +140,7 @@ export default function HomePage() {
             <Link
               key={dest.city}
               href={`/explore?city=${encodeURIComponent(dest.city)}`}
-              className={`group relative overflow-hidden rounded-2xl bg-gradient-to-br ${dest.accent} p-4 text-white shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md`}
+              className={`group relative overflow-hidden rounded-2xl bg-linear-to-br ${dest.accent} p-4 text-white shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md`}
             >
               <p className="text-sm font-bold">{dest.city}</p>
               <p className="mt-1 text-[11px] text-white/85">{dest.vibe}</p>
@@ -177,7 +177,7 @@ export default function HomePage() {
               className="group overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md"
             >
               <div
-                className={`relative flex h-44 flex-col justify-between bg-gradient-to-br ${item.gradient} p-4 text-white`}
+                className={`relative flex h-44 flex-col justify-between bg-linear-to-br ${item.gradient} p-4 text-white`}
               >
                 <div className="flex items-center justify-between">
                   <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-xs">
@@ -255,7 +255,7 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <div className="rounded-3xl border border-[#1f4d3a]/20 bg-gradient-to-br from-[#1f4d3a] to-[#163628] p-7 text-white">
+            <div className="rounded-3xl border border-[#1f4d3a]/20 bg-linear-to-br from-[#1f4d3a] to-[#163628] p-7 text-white">
               <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 text-emerald-200">
                 <Building2 className="h-6 w-6" />
               </span>

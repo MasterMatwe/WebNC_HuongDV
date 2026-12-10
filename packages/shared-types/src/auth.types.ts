@@ -40,6 +40,23 @@ export interface OAuthStartResponse {
   state: string;
 }
 
+export interface OAuthPendingProfile {
+  provider: OAuthProviderName;
+  fullName: string;
+  email?: string;
+  avatarUrl?: string;
+}
+
+export type OAuthCallbackResult =
+  | (AuthSuccessPayload & {
+      requiresRoleSelection: false;
+    })
+  | {
+      requiresRoleSelection: true;
+      onboardingToken: string;
+      profile: OAuthPendingProfile;
+    };
+
 export interface JwtUserPayload {
   sub: string;
   username: string;

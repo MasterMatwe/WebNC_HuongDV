@@ -48,8 +48,10 @@ function MessagesContent() {
     };
   }, []);
 
+  const userId = user?.id ?? null;
+
   const loadConversations = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     try {
       const res = await fetch('/api/chat/conversations', { cache: 'no-store' });
       if (res.ok) {
@@ -61,7 +63,7 @@ function MessagesContent() {
     } finally {
       setLoadingList(false);
     }
-  }, [user]);
+  }, [userId]);
 
   const loadMessages = useCallback(async (convId: string) => {
     const res = await fetch(
@@ -82,14 +84,14 @@ function MessagesContent() {
   }, [loading, user, router]);
 
   useEffect(() => {
-    if (user) {
+    if (userId) {
       loadConversations();
     }
-  }, [user, loadConversations]);
+  }, [userId, loadConversations]);
 
   // Load initial thread history + join WebSocket room for selected conversation
   useEffect(() => {
-    if (!user || !selectedId) return;
+    if (!userId || !selectedId) return;
     setTypingUser(null);
     loadMessages(selectedId);
 
@@ -103,7 +105,7 @@ function MessagesContent() {
         socket.emit('chat:leave', { conversationId: selectedId });
       }
     };
-  }, [user, selectedId, socket, connected, loadMessages]);
+  }, [userId, selectedId, socket, connected, loadMessages]);
 
   // Real-time WebSocket listeners for incoming messages & typing indicators
   useEffect(() => {

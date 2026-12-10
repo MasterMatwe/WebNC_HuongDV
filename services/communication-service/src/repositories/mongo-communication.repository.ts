@@ -137,6 +137,7 @@ export class MongoCommunicationRepository
     const docs = await this.notificationModel
       .find({ userId })
       .sort({ createdAt: -1 })
+      .limit(50)
       .lean();
     return docs
       .map((d) => stripId<NotificationItem>(d))

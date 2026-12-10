@@ -452,9 +452,9 @@ export function HomestayDetailClient({
 
       {/* Hero Visual Banner */}
       <div
-        className={`relative mt-4 overflow-hidden rounded-3xl bg-gradient-to-br ${homestay.coverGradient} p-6 text-white shadow-lg sm:p-10 ${
+        className={`relative mt-4 overflow-hidden rounded-3xl bg-linear-to-br ${homestay.coverGradient} p-6 text-white shadow-lg sm:p-10 ${
           activePhoto
-            ? 'flex min-h-[300px] flex-col justify-end sm:min-h-[380px]'
+            ? 'flex min-h-75 flex-col justify-end sm:min-h-95'
             : ''
         }`}
       >
@@ -466,7 +466,7 @@ export function HomestayDetailClient({
               alt={homestay.title}
               className="absolute inset-0 h-full w-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/20" />
+            <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/30 to-black/20" />
             <button
               type="button"
               onClick={() => setLightboxOpen(true)}

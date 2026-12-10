@@ -1,7 +1,22 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
-import { AuthTokens, JwtUserPayload, UserRole } from '@homestay/shared-types';
+import {
+  AuthTokens,
+  JwtUserPayload,
+  OAuthProviderName,
+  UserRole,
+} from '@homestay/shared-types';
+
+export interface OAuthOnboardingTokenPayload {
+  type: 'oauth_onboarding';
+  provider: OAuthProviderName;
+  providerUserId: string;
+  fullName: string;
+  email?: string;
+  avatarUrl?: string;
+  jti: string;
+}
 
 @Injectable()
 export class TokenService {
@@ -13,6 +28,7 @@ export class TokenService {
     'homestay-dev-refresh-secret-change-in-prod-32chars';
   private readonly accessExpiresInSeconds = 15 * 60; // 15 minutes
   private readonly refreshExpiresInSeconds = 7 * 24 * 60 * 60; // 7 days
+  private readonly onboardingExpiresInSeconds = 10 * 60; // 10 minutes
 
   issueTokenPair(params: {
     userId: string;
@@ -76,6 +92,50 @@ export class TokenService {
       return decoded;
     } catch {
       throw new UnauthorizedException('Phiên làm mới đã hết hạn, vui lòng đăng nhập lại');
+    }
+  }
+
+  issueOAuthOnboardingToken(params: {
+    provider: OAuthProviderName;
+    providerUserId: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string;
+  }): string {
+    const payload: OAuthOnboardingTokenPayload = {
+      type: 'oauth_onboarding',
+      provider: params.provider,
+      providerUserId: params.providerUserId,
+      fullName: params.fullName,
+      email: params.email,
+      avatarUrl: params.avatarUrl,
+      jti: randomUUID(),
+    };
+
+    return jwt.sign(payload, this.accessSecret, {
+      expiresIn: this.onboardingExpiresInSeconds,
+    });
+  }
+
+  verifyOAuthOnboardingToken(token: string): OAuthOnboardingTokenPayload {
+    try {
+      const decoded = jwt.verify(
+        token,
+        this.accessSecret
+      ) as Partial<OAuthOnboardingTokenPayload>;
+      if (
+        decoded.type !== 'oauth_onboarding' ||
+        (decoded.provider !== 'google' && decoded.provider !== 'facebook') ||
+        !decoded.providerUserId ||
+        !decoded.fullName
+      ) {
+        throw new UnauthorizedException('Phiên chọn vai trò không hợp lệ');
+      }
+      return decoded as OAuthOnboardingTokenPayload;
+    } catch {
+      throw new UnauthorizedException(
+        'Phiên chọn vai trò đã hết hạn, vui lòng đăng nhập lại bằng Google hoặc Facebook'
+      );
     }
   }
 }

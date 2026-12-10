@@ -62,7 +62,7 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       {/* Welcome Banner */}
-      <div className="rounded-3xl bg-gradient-to-r from-[#1f4d3a] via-[#265f47] to-[#173b2c] p-6 text-white shadow-lg shadow-[#1f4d3a]/15 sm:p-8">
+      <div className="rounded-3xl bg-linear-to-r from-[#1f4d3a] via-[#265f47] to-[#173b2c] p-6 text-white shadow-lg shadow-[#1f4d3a]/15 sm:p-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-emerald-100">

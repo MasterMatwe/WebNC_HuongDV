@@ -129,7 +129,7 @@ export default function AdminPortalPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       {/* Admin Banner */}
-      <div className="rounded-3xl bg-gradient-to-r from-stone-900 via-[#1f4d3a] to-stone-900 p-6 text-white shadow-lg sm:p-8">
+      <div className="rounded-3xl bg-linear-to-r from-stone-900 via-[#1f4d3a] to-stone-900 p-6 text-white shadow-lg sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-emerald-200">

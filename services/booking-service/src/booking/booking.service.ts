@@ -118,16 +118,7 @@ export class BookingService {
     checkOut: string
   ): Promise<string[]> {
     calculateNights(checkIn, checkOut);
-    const allActive = await this.repo.findAllActive();
-    const unavailable = new Set<string>();
-
-    for (const b of allActive) {
-      if (rangesOverlap(checkIn, checkOut, b.checkIn, b.checkOut)) {
-        unavailable.add(b.homestayId);
-      }
-    }
-
-    return Array.from(unavailable);
+    return this.repo.findOverlappingHomestayIds(checkIn, checkOut);
   }
 
   async createBooking(
@@ -239,6 +230,7 @@ export class BookingService {
       paymentId?: string;
       paidAt?: string;
       autoConfirm?: boolean;
+      autoCancel?: boolean;
     }
   ): Promise<Booking> {
     const booking = await this.repo.findById(bookingId);
@@ -246,10 +238,12 @@ export class BookingService {
       throw new NotFoundException('Không tìm thấy đơn đặt phòng này');
     }
 
-    const nextBookingStatus =
-      payload.autoConfirm && booking.status === 'PENDING'
-        ? 'CONFIRMED'
-        : booking.status;
+    let nextBookingStatus = booking.status;
+    if (payload.autoCancel && booking.status !== 'COMPLETED') {
+      nextBookingStatus = 'CANCELLED';
+    } else if (payload.autoConfirm && booking.status === 'PENDING') {
+      nextBookingStatus = 'CONFIRMED';
+    }
 
     const updated = await this.repo.updatePayment(bookingId, {
       paymentStatus: payload.paymentStatus,

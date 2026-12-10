@@ -68,6 +68,7 @@ const homestaySchema = new Schema<Homestay>(
 );
 
 homestaySchema.index({ active: 1, createdAt: -1 });
+homestaySchema.index({ hostId: 1, createdAt: -1 });
 homestaySchema.index({ city: 1, category: 1, pricePerNight: 1 });
 
 function toHomestay(doc: unknown): Homestay | null {
@@ -205,17 +206,26 @@ export class MongoHomestayRepository
     void _ignoreId;
     void _ignoreHostId;
 
+    const setFields: Record<string, unknown> = {
+      updatedAt: new Date().toISOString(),
+    };
+    const unsetFields: Record<string, 1> = {};
+
+    for (const [key, value] of Object.entries(safePatch)) {
+      if (value === undefined || (key === 'coverImageUrl' && value === '')) {
+        unsetFields[key] = 1;
+      } else {
+        setFields[key] = value;
+      }
+    }
+
+    const updateDoc: Record<string, unknown> = { $set: setFields };
+    if (Object.keys(unsetFields).length > 0) {
+      updateDoc.$unset = unsetFields;
+    }
+
     const updated = await this.model
-      .findOneAndUpdate(
-        { id },
-        {
-          $set: {
-            ...safePatch,
-            updatedAt: new Date().toISOString(),
-          },
-        },
-        { new: true }
-      )
+      .findOneAndUpdate({ id }, updateDoc, { new: true })
       .lean();
 
     return toHomestay(updated);

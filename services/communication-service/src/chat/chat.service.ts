@@ -157,10 +157,13 @@ export class ChatService {
     // Push instant real-time WebSocket message to all conversation participants
     this.realtime.emitChatMessage(updatedConv, message);
 
-    // Notify other participants
-    for (const participant of updatedConv.participants) {
-      if (participant.userId !== sender.userId) {
-        await this.notificationService.create({
+    // Notify other participants concurrently
+    const recipients = updatedConv.participants.filter(
+      (participant) => participant.userId !== sender.userId
+    );
+    await Promise.all(
+      recipients.map((participant) =>
+        this.notificationService.create({
           userId: participant.userId,
           type: 'NEW_MESSAGE',
           title: `Tin nhắn mới từ ${sender.userName}`,
@@ -168,9 +171,9 @@ export class ChatService {
             message.content.length > 70 ? '...' : ''
           }"`,
           link: `/messages?conversationId=${updatedConv.id}`,
-        });
-      }
-    }
+        })
+      )
+    );
 
     return message;
   }

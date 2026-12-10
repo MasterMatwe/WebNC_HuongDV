@@ -26,19 +26,11 @@ export class HomestayService {
   ) {}
 
   async listAllActive(): Promise<Homestay[]> {
-    const items = await this.repo.findAllActive();
-    return items.sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    return this.repo.findAllActive();
   }
 
   async listByHost(hostId: string): Promise<Homestay[]> {
-    const items = await this.repo.findByHostId(hostId);
-    return items.sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    return this.repo.findByHostId(hostId);
   }
 
   async getByIdOrSlug(idOrSlug: string): Promise<Homestay> {

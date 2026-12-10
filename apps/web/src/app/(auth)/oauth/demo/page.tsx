@@ -53,7 +53,7 @@ function DemoOAuthContent() {
       }
 
       setUser(json.data.user);
-      router.push('/dashboard');
+      router.push(json.data.redirectTo || '/dashboard');
       router.refresh();
     } catch {
       setError('Không thể hoàn tất phiên đăng nhập. Vui lòng thử lại.');
@@ -68,8 +68,8 @@ function DemoOAuthContent() {
         <div
           className={`px-6 py-5 text-white ${
             isGoogle
-              ? 'bg-gradient-to-r from-[#4285F4] to-[#2c6bed]'
-              : 'bg-gradient-to-r from-[#1877F2] to-[#0f5cc0]'
+              ? 'bg-linear-to-r from-[#4285F4] to-[#2c6bed]'
+              : 'bg-linear-to-r from-[#1877F2] to-[#0f5cc0]'
           }`}
         >
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-semibold">

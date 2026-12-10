@@ -14,6 +14,7 @@ export interface IBookingRepository {
   findByHostId(hostId: string): Promise<Booking[]>;
   findActiveByHomestayId(homestayId: string): Promise<Booking[]>;
   findAllActive(): Promise<Booking[]>;
+  findOverlappingHomestayIds(checkIn: string, checkOut: string): Promise<string[]>;
   create(booking: Booking): Promise<Booking>;
   updateStatus(id: string, status: BookingStatus): Promise<Booking | null>;
   updatePayment(

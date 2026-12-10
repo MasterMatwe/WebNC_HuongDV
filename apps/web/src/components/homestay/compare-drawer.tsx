@@ -109,7 +109,7 @@ export function CompareDrawer() {
                       className="flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-[#faf8f5]"
                     >
                       <div
-                        className={`relative h-36 bg-gradient-to-br ${h.coverGradient} p-3 text-white`}
+                        className={`relative h-36 bg-linear-to-br ${h.coverGradient} p-3 text-white`}
                       >
                         {cover && (
                           <>
@@ -119,7 +119,7 @@ export function CompareDrawer() {
                               alt={h.title}
                               className="absolute inset-0 h-full w-full object-cover"
                             />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-black/25" />
+                            <div className="absolute inset-0 bg-linear-to-t from-black/70 via-black/20 to-black/25" />
                           </>
                         )}
                         <button

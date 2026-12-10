@@ -19,6 +19,21 @@ export function LoginForm() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(() => {
     const err = searchParams.get('error');
+    if (err === 'access_denied') {
+      return 'Bạn đã hủy đăng nhập bằng mạng xã hội.';
+    }
+    if (err === 'missing_oauth_code') {
+      return 'Không nhận được mã xác thực từ nhà cung cấp. Vui lòng thử lại.';
+    }
+    if (err === 'oauth_admin_blocked') {
+      return 'Tài khoản quản trị không hỗ trợ đăng nhập qua mạng xã hội.';
+    }
+    if (err === 'oauth_email_conflict') {
+      return 'Email này đã được sử dụng cho tài khoản khác. Vui lòng đăng nhập bằng tài khoản tương ứng.';
+    }
+    if (err === 'oauth_onboarding_expired') {
+      return 'Phiên chọn vai trò đã hết hạn. Vui lòng đăng nhập lại bằng Google hoặc Facebook.';
+    }
     if (err === 'oauth_start_failed') {
       return 'Không thể khởi tạo phiên đăng nhập mạng xã hội. Vui lòng thử lại.';
     }
@@ -147,7 +162,10 @@ export function LoginForm() {
         </button>
       </form>
 
-      <SocialLoginButtons actionLabel="Đăng nhập" />
+      <SocialLoginButtons
+        actionLabel="Đăng nhập"
+        nextUrl={searchParams.get('next') || undefined}
+      />
 
       <p className="mt-6 text-center text-sm text-stone-500">
         Chưa có tài khoản?{' '}

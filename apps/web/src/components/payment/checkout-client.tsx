@@ -346,7 +346,7 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
         <div className="space-y-5 lg:col-span-7">
           {isPaid || isPayAtProperty || isRefunded ? (
             <div className="overflow-hidden rounded-3xl border border-[#cde2d6] bg-[#fffdf9] shadow-xs dark:border-[#284237] dark:bg-[#141b18]">
-              <div className="bg-gradient-to-r from-[#1f4d3a] to-[#2a624b] px-6 py-4 text-center text-xs font-bold tracking-wide text-emerald-50 uppercase dark:from-[#0f2920] dark:to-[#183d2f]">
+              <div className="bg-linear-to-r from-[#1f4d3a] to-[#2a624b] px-6 py-4 text-center text-xs font-bold tracking-wide text-emerald-50 uppercase dark:from-[#0f2920] dark:to-[#183d2f]">
                 {isRefunded
                   ? 'Xác nhận hoàn tiền AnStay'
                   : isPayAtProperty
@@ -446,20 +446,30 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
               </div>
             </div>
           ) : isCancelled ? (
-            <div className="rounded-3xl border border-red-200 bg-white p-6 text-center">
-              <XCircle className="mx-auto h-10 w-10 text-red-500" />
-              <h2 className="mt-3 text-lg font-bold text-stone-900">
+            <div className="rounded-3xl border border-red-200 bg-white p-6 text-center shadow-xs sm:p-8">
+              <XCircle className="mx-auto h-12 w-12 text-red-500" />
+              <h2 className="mt-3 text-lg font-extrabold text-stone-900">
                 Đơn đặt phòng đã bị hủy
               </h2>
-              <p className="mt-1 text-sm text-stone-500">
-                Bạn không thể tiếp tục thanh toán cho đơn này.
+              <p className="mt-1.5 text-sm text-stone-600">
+                {payment?.failureReason
+                  ? `${payment.failureReason}. Đơn đặt phòng ${booking.bookingCode} đã chuyển sang trạng thái Đã hủy và mở lại lịch phòng.`
+                  : 'Bạn không thể tiếp tục thanh toán cho đơn đã hủy này.'}
               </p>
-              <Link
-                href="/explore"
-                className="mt-4 inline-flex rounded-full bg-[#1f4d3a] px-5 py-2.5 text-xs font-semibold text-white"
-              >
-                Tìm homestay khác
-              </Link>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href="/bookings"
+                  className="inline-flex rounded-full border border-stone-200 bg-white px-5 py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50"
+                >
+                  Xem Đơn đặt phòng
+                </Link>
+                <Link
+                  href="/explore"
+                  className="inline-flex rounded-full bg-[#1f4d3a] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#173b2c]"
+                >
+                  Tìm homestay khác
+                </Link>
+              </div>
             </div>
           ) : (
             <>
@@ -562,19 +572,29 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
                           Gia hạn phiên giữ chỗ 15 phút
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => handleConfirmSandbox('SUCCESS')}
-                          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1f4d3a] px-5 py-3 text-sm font-bold text-white hover:bg-[#173b2c] disabled:opacity-60 cursor-pointer"
-                        >
-                          {submitting ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <CheckCircle2 className="h-4 w-4" />
-                          )}
-                          Xác nhận đã chuyển khoản
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => handleConfirmSandbox('SUCCESS')}
+                            className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1f4d3a] px-5 py-3 text-sm font-bold text-white hover:bg-[#173b2c] disabled:opacity-60 cursor-pointer"
+                          >
+                            {submitting ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="h-4 w-4" />
+                            )}
+                            Xác nhận đã chuyển khoản
+                          </button>
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => handleConfirmSandbox('CANCELLED')}
+                            className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60 cursor-pointer"
+                          >
+                            Hủy giao dịch
+                          </button>
+                        </div>
                       )}
                     </div>
                   )}
@@ -751,7 +771,7 @@ export function CheckoutClient({ bookingId }: CheckoutClientProps) {
         <div className="lg:col-span-5">
           <div className="sticky top-24 overflow-hidden rounded-3xl border border-stone-200/80 bg-white shadow-xs">
             <div
-              className={`bg-gradient-to-br ${booking.homestayGradient} p-5 text-white`}
+              className={`bg-linear-to-br ${booking.homestayGradient} p-5 text-white`}
             >
               <span className="rounded-md bg-black/25 px-2.5 py-1 font-mono text-[11px] font-bold">
                 {booking.bookingCode}

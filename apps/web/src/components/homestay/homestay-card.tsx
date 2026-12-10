@@ -56,7 +56,7 @@ export const HomestayCard = React.memo(function HomestayCard({
 
       <Link href={href} className="flex flex-1 flex-col">
         <div
-          className={`relative flex h-48 flex-col justify-between overflow-hidden bg-gradient-to-br ${homestay.coverGradient} p-4 text-white`}
+          className={`relative flex h-48 flex-col justify-between overflow-hidden bg-linear-to-br ${homestay.coverGradient} p-4 text-white`}
         >
           {coverPhoto && (
             <>
@@ -68,7 +68,7 @@ export const HomestayCard = React.memo(function HomestayCard({
                 decoding="async"
                 className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/30" />
+              <div className="absolute inset-0 bg-linear-to-t from-black/70 via-black/15 to-black/30" />
             </>
           )}
 

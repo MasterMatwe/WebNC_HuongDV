@@ -77,6 +77,7 @@ const bookingSchema = new Schema<Booking>(
 );
 
 bookingSchema.index({ homestayId: 1, status: 1, checkIn: 1, checkOut: 1 });
+bookingSchema.index({ status: 1, checkIn: 1, checkOut: 1 });
 bookingSchema.index({ guestId: 1, createdAt: -1 });
 bookingSchema.index({ hostId: 1, createdAt: -1 });
 
@@ -167,6 +168,18 @@ export class MongoBookingRepository
     return docs
       .map((d) => toBooking(d))
       .filter((b): b is Booking => b !== null);
+  }
+
+  async findOverlappingHomestayIds(
+    checkIn: string,
+    checkOut: string
+  ): Promise<string[]> {
+    const ids = await this.model.distinct('homestayId', {
+      status: { $in: ['PENDING', 'CONFIRMED'] },
+      checkIn: { $lt: checkOut },
+      checkOut: { $gt: checkIn },
+    });
+    return ids.map((id) => String(id));
   }
 
   async create(booking: Booking): Promise<Booking> {

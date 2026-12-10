@@ -583,7 +583,7 @@ function ExploreContent() {
                         }`}
                       >
                         <div
-                          className={`relative h-24 w-28 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br ${h.coverGradient}`}
+                          className={`relative h-24 w-28 shrink-0 overflow-hidden rounded-xl bg-linear-to-br ${h.coverGradient}`}
                         >
                           {coverPhoto && (
                             // eslint-disable-next-line @next/next/no-img-element
@@ -709,7 +709,7 @@ function ExploreContent() {
                   className="group flex items-center gap-3 rounded-2xl border border-stone-200/80 bg-white p-2.5 shadow-xs transition-all hover:border-[#1f4d3a]/40 hover:shadow-md"
                 >
                   <div
-                    className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br ${h.coverGradient}`}
+                    className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-linear-to-br ${h.coverGradient}`}
                   >
                     {cover && (
                       // eslint-disable-next-line @next/next/no-img-element

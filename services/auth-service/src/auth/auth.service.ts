@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -9,6 +10,8 @@ import {
 import { randomBytes, randomUUID } from 'crypto';
 import {
   AuthSuccessPayload,
+  OAuthCallbackResult,
+  OAuthPendingProfile,
   OAuthProviderStatus,
   OAuthStartResponse,
   UserPublicProfile,
@@ -17,6 +20,7 @@ import {
 import {
   LoginInput,
   OAuthCallbackInput,
+  OAuthOnboardingCompleteInput,
   RegisterInput,
 } from '@homestay/shared-validation';
 import {
@@ -139,7 +143,7 @@ export class AuthService {
   async completeOAuth(
     providerName: string,
     input: OAuthCallbackInput
-  ): Promise<AuthSuccessPayload> {
+  ): Promise<OAuthCallbackResult> {
     const provider = this.oauthRegistry.getProvider(providerName);
     const status = provider.getStatus();
 
@@ -169,7 +173,12 @@ export class AuthService {
     // Security: never auto-link OAuth accounts to ADMIN users or in demo mode
     if (!user && socialProfile.email && status.mode === 'live') {
       const existingByEmail = await this.authRepo.findByEmail(socialProfile.email);
-      if (existingByEmail && existingByEmail.role !== 'ADMIN') {
+      if (existingByEmail) {
+        if (existingByEmail.role === 'ADMIN') {
+          throw new ForbiddenException(
+            'Tài khoản quản trị không hỗ trợ đăng nhập qua mạng xã hội'
+          );
+        }
         user = await this.authRepo.linkOAuthAccount(existingByEmail.id, {
           provider: socialProfile.provider,
           providerUserId: socialProfile.providerUserId,
@@ -179,30 +188,143 @@ export class AuthService {
       }
     }
 
-    if (!user) {
-      const generatedUsername = await this.generateUniqueUsername(
-        socialProfile.email?.split('@')[0] || socialProfile.fullName,
-        socialProfile.provider
-      );
-
-      user = await this.authRepo.createUser({
-        username: generatedUsername,
+    // First-time Google/Facebook user must explicitly pick GUEST or HOST before account creation
+    if (!user && !socialProfile.preferredRole) {
+      const onboardingToken = this.tokenService.issueOAuthOnboardingToken({
+        provider: socialProfile.provider,
+        providerUserId: socialProfile.providerUserId,
         fullName: socialProfile.fullName,
         email: socialProfile.email,
         avatarUrl: socialProfile.avatarUrl,
-        role: socialProfile.preferredRole || 'GUEST',
-        oauthAccount: {
-          provider: socialProfile.provider,
-          providerUserId: socialProfile.providerUserId,
-          providerEmail: socialProfile.email,
-          linkedAt: new Date().toISOString(),
-        },
       });
 
-      await this.emitUserRegistered(user, socialProfile.provider);
+      return {
+        requiresRoleSelection: true,
+        onboardingToken,
+        profile: {
+          provider: socialProfile.provider,
+          fullName: socialProfile.fullName,
+          email: socialProfile.email,
+          avatarUrl: socialProfile.avatarUrl,
+        },
+      };
+    }
+
+    if (!user) {
+      user = await this.createOAuthUser({
+        provider: socialProfile.provider,
+        providerUserId: socialProfile.providerUserId,
+        fullName: socialProfile.fullName,
+        email: socialProfile.email,
+        avatarUrl: socialProfile.avatarUrl,
+        role: socialProfile.preferredRole === 'HOST' ? 'HOST' : 'GUEST',
+      });
+    }
+
+    const authPayload = await this.buildAuthPayload(user);
+    return {
+      requiresRoleSelection: false,
+      ...authPayload,
+    };
+  }
+
+  inspectOAuthOnboarding(onboardingToken: string): OAuthPendingProfile {
+    const pending = this.tokenService.verifyOAuthOnboardingToken(onboardingToken);
+    return {
+      provider: pending.provider,
+      fullName: pending.fullName,
+      email: pending.email,
+      avatarUrl: pending.avatarUrl,
+    };
+  }
+
+  async completeOAuthOnboarding(
+    input: OAuthOnboardingCompleteInput
+  ): Promise<AuthSuccessPayload> {
+    const pending = this.tokenService.verifyOAuthOnboardingToken(
+      input.onboardingToken
+    );
+
+    // Idempotent check in case user double-submits
+    let user = await this.authRepo.findByOAuthAccount(
+      pending.provider,
+      pending.providerUserId
+    );
+
+    if (!user && pending.email) {
+      const existingByEmail = await this.authRepo.findByEmail(pending.email);
+      if (existingByEmail) {
+        if (existingByEmail.role === 'ADMIN') {
+          throw new ForbiddenException(
+            'Tài khoản quản trị không hỗ trợ đăng nhập qua mạng xã hội'
+          );
+        }
+        user = await this.authRepo.linkOAuthAccount(existingByEmail.id, {
+          provider: pending.provider,
+          providerUserId: pending.providerUserId,
+          providerEmail: pending.email,
+          linkedAt: new Date().toISOString(),
+        });
+      }
+    }
+
+    if (!user) {
+      user = await this.createOAuthUser({
+        provider: pending.provider,
+        providerUserId: pending.providerUserId,
+        fullName: pending.fullName,
+        email: pending.email,
+        avatarUrl: pending.avatarUrl,
+        role: input.role,
+      });
     }
 
     return this.buildAuthPayload(user);
+  }
+
+  private async createOAuthUser(params: {
+    provider: 'google' | 'facebook';
+    providerUserId: string;
+    fullName: string;
+    email?: string;
+    avatarUrl?: string;
+    role: 'GUEST' | 'HOST';
+  }): Promise<UserRecord> {
+    const generatedUsername = await this.generateUniqueUsername(
+      params.email?.split('@')[0] || params.fullName,
+      params.provider
+    );
+
+    let created: UserRecord;
+    try {
+      created = await this.authRepo.createUser({
+        username: generatedUsername,
+        fullName: params.fullName,
+        email: params.email,
+        avatarUrl: params.avatarUrl,
+        role: params.role,
+        oauthAccount: {
+          provider: params.provider,
+          providerUserId: params.providerUserId,
+          providerEmail: params.email,
+          linkedAt: new Date().toISOString(),
+        },
+      });
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? (err as { code?: number }).code
+          : undefined;
+      if (code === 11000) {
+        throw new ConflictException(
+          'Email này đã được sử dụng cho tài khoản khác. Vui lòng đăng nhập bằng tài khoản tương ứng.'
+        );
+      }
+      throw err;
+    }
+
+    await this.emitUserRegistered(created, params.provider);
+    return created;
   }
 
   async refresh(refreshToken: string): Promise<AuthSuccessPayload> {

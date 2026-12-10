@@ -55,10 +55,11 @@ export default function BookingsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<Booking | null>(null);
 
+  const userId = user?.id ?? null;
   const isHost = user?.role === 'HOST' || user?.role === 'ADMIN';
 
   const loadBookings = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     setFetching(true);
     setError(null);
 
@@ -116,7 +117,7 @@ export default function BookingsPage() {
     } finally {
       setFetching(false);
     }
-  }, [user, isHost]);
+  }, [userId, isHost]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -386,7 +387,7 @@ export default function BookingsPage() {
               >
                 <div className="grid sm:grid-cols-12">
                   <div
-                    className={`flex flex-col justify-between bg-gradient-to-br ${booking.homestayGradient} p-5 text-white sm:col-span-4`}
+                    className={`flex flex-col justify-between bg-linear-to-br ${booking.homestayGradient} p-5 text-white sm:col-span-4`}
                   >
                     <div>
                       <span className="rounded-md bg-black/25 px-2 py-0.5 font-mono text-[11px] font-bold">

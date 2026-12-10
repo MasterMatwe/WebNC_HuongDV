@@ -224,6 +224,12 @@ export class PaymentService {
       throw new ConflictException('Giao dịch này đã được hoàn tiền trước đó');
     }
 
+    if (payment.status === 'FAILED' && input.outcome === 'SUCCESS') {
+      throw new ConflictException(
+        'Giao dịch và đơn đặt phòng này đã bị hủy trước đó'
+      );
+    }
+
     const nowIso = new Date().toISOString();
 
     if (
@@ -253,8 +259,8 @@ export class PaymentService {
       const reason =
         input.failureReason ||
         (input.outcome === 'CANCELLED'
-          ? 'Người dùng đã hủy giao dịch trên cổng thanh toán'
-          : 'Ngân hàng / Ví điện tử từ chối giao dịch (mô phỏng lỗi)');
+          ? 'Người dùng đã hủy giao dịch thanh toán'
+          : 'Giao dịch thanh toán thất bại');
 
       const failed: PaymentTransaction = {
         ...payment,
@@ -269,7 +275,29 @@ export class PaymentService {
         paymentMethod: payment.method,
         paymentId: saved.id,
         autoConfirm: false,
+        autoCancel: true,
       });
+
+      await Promise.all([
+        this.pushNotification({
+          userId: saved.guestId,
+          type: 'BOOKING_CANCELLED',
+          title: `Đơn ${saved.bookingCode} đã bị hủy`,
+          message: `Đơn đặt phòng tại ${saved.homestayTitle} đã tự động hủy do ${reason.toLowerCase()}.`,
+          link: '/bookings',
+        }),
+        this.pushNotification({
+          userId: saved.hostId,
+          type: 'BOOKING_CANCELLED',
+          title: `Đơn ${saved.bookingCode} đã bị hủy`,
+          message: `${saved.guestName} đã hủy giao dịch thanh toán cho ${saved.homestayTitle}; lịch phòng đã được mở lại.`,
+          link: '/bookings',
+        }),
+      ]);
+
+      this.logger.log(
+        `[EVENT EMITTED] payment.failed_and_booking_cancelled -> tx=${saved.transactionCode} booking=${saved.bookingCode}`
+      );
 
       return saved;
     }
@@ -550,6 +578,7 @@ export class PaymentService {
       paymentId: string;
       paidAt?: string;
       autoConfirm: boolean;
+      autoCancel?: boolean;
     }
   ): Promise<void> {
     try {

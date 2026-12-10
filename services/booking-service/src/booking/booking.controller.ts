@@ -140,6 +140,7 @@ export class BookingController {
       paymentId?: string;
       paidAt?: string;
       autoConfirm?: boolean;
+      autoCancel?: boolean;
     }
   ) {
     if (!isPaymentStatus(body?.paymentStatus)) {
@@ -154,6 +155,7 @@ export class BookingController {
       paymentId: typeof body.paymentId === 'string' ? body.paymentId : undefined,
       paidAt: typeof body.paidAt === 'string' ? body.paidAt : undefined,
       autoConfirm: Boolean(body.autoConfirm),
+      autoCancel: Boolean(body.autoCancel),
     });
 
     return {

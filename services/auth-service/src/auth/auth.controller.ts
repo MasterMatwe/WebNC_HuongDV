@@ -16,6 +16,8 @@ import {
 import {
   loginSchema,
   oauthCallbackSchema,
+  oauthOnboardingCompleteSchema,
+  oauthOnboardingInspectSchema,
   refreshTokenSchema,
   registerSchema,
 } from '@homestay/shared-validation';
@@ -102,6 +104,48 @@ export class AuthController {
     }
 
     const data = await this.authService.completeOAuth(provider, parsed.data);
+    return {
+      success: true,
+      data,
+      meta: { timestamp: new Date().toISOString() },
+    };
+  }
+
+  @Post('oauth/onboarding/inspect')
+  @HttpCode(HttpStatus.OK)
+  inspectOAuthOnboarding(@Body() body: unknown) {
+    const parsed = oauthOnboardingInspectSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Phiên chọn vai trò không hợp lệ',
+        details: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    const profile = this.authService.inspectOAuthOnboarding(
+      parsed.data.onboardingToken
+    );
+    return {
+      success: true,
+      data: { profile },
+      meta: { timestamp: new Date().toISOString() },
+    };
+  }
+
+  @Post('oauth/onboarding/complete')
+  @HttpCode(HttpStatus.OK)
+  async completeOAuthOnboarding(@Body() body: unknown) {
+    const parsed = oauthOnboardingCompleteSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Vui lòng chọn vai trò hợp lệ (Khách thuê hoặc Chủ Homestay)',
+        details: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    const data = await this.authService.completeOAuthOnboarding(parsed.data);
     return {
       success: true,
       data,

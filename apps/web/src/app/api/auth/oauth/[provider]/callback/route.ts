@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ApiSuccessResponse, AuthSuccessPayload } from '@homestay/shared-types';
+import { ApiSuccessResponse, OAuthCallbackResult } from '@homestay/shared-types';
 import { callGateway } from '@/lib/bff-client';
-import { attachAuthCookies } from '@/lib/cookies';
+import {
+  attachAuthCookies,
+  attachOAuthTempCookie,
+  OAUTH_NEXT_COOKIE,
+  OAUTH_PENDING_COOKIE,
+  sanitizeRelativePath,
+} from '@/lib/cookies';
 
 // Live OAuth2 provider redirect callback (Google / Facebook redirect here with ?code=...&state=...)
 export async function GET(
@@ -19,7 +25,7 @@ export async function GET(
     return NextResponse.redirect(loginUrl);
   }
 
-  const result = await callGateway<ApiSuccessResponse<AuthSuccessPayload>>(
+  const result = await callGateway<ApiSuccessResponse<OAuthCallbackResult>>(
     `/api/v1/auth/oauth/${encodeURIComponent(provider)}/callback`,
     {
       method: 'POST',
@@ -29,14 +35,41 @@ export async function GET(
 
   if (!result.ok) {
     const loginUrl = new URL('/login', request.nextUrl.origin);
-    loginUrl.searchParams.set('error', 'oauth_exchange_failed');
-    return NextResponse.redirect(loginUrl);
+    const errorCode =
+      result.status === 403
+        ? 'oauth_admin_blocked'
+        : result.status === 409
+          ? 'oauth_email_conflict'
+          : 'oauth_exchange_failed';
+    loginUrl.searchParams.set('error', errorCode);
+    const errorRes = NextResponse.redirect(loginUrl);
+    errorRes.cookies.delete(OAUTH_NEXT_COOKIE);
+    errorRes.cookies.delete(OAUTH_PENDING_COOKIE);
+    return errorRes;
   }
 
-  const response = NextResponse.redirect(
-    new URL('/dashboard', request.nextUrl.origin)
+  const callbackData = result.body.data;
+  if (callbackData.requiresRoleSelection) {
+    const response = NextResponse.redirect(
+      new URL('/oauth/choose-role', request.nextUrl.origin)
+    );
+    attachOAuthTempCookie(
+      response,
+      OAUTH_PENDING_COOKIE,
+      callbackData.onboardingToken
+    );
+    return response;
+  }
+
+  const redirectTo = sanitizeRelativePath(
+    request.cookies.get(OAUTH_NEXT_COOKIE)?.value
   );
-  attachAuthCookies(response, result.body.data.tokens);
+  const response = NextResponse.redirect(
+    new URL(redirectTo, request.nextUrl.origin)
+  );
+  attachAuthCookies(response, callbackData.tokens);
+  response.cookies.delete(OAUTH_NEXT_COOKIE);
+  response.cookies.delete(OAUTH_PENDING_COOKIE);
   return response;
 }
 
@@ -48,7 +81,7 @@ export async function POST(
   const { provider } = await context.params;
   const payload = await request.json();
 
-  const result = await callGateway<ApiSuccessResponse<AuthSuccessPayload>>(
+  const result = await callGateway<ApiSuccessResponse<OAuthCallbackResult>>(
     `/api/v1/auth/oauth/${encodeURIComponent(provider)}/callback`,
     {
       method: 'POST',
@@ -60,11 +93,36 @@ export async function POST(
     return NextResponse.json(result.body, { status: result.status });
   }
 
-  const { user, tokens } = result.body.data;
+  const callbackData = result.body.data;
+  if (callbackData.requiresRoleSelection) {
+    const response = NextResponse.json(
+      {
+        success: true,
+        data: {
+          requiresRoleSelection: true,
+          redirectTo: '/oauth/choose-role',
+        },
+      },
+      { status: 200 }
+    );
+    attachOAuthTempCookie(
+      response,
+      OAUTH_PENDING_COOKIE,
+      callbackData.onboardingToken
+    );
+    return response;
+  }
+
+  const { user, tokens } = callbackData;
+  const redirectTo = sanitizeRelativePath(
+    request.cookies.get(OAUTH_NEXT_COOKIE)?.value
+  );
   const response = NextResponse.json(
-    { success: true, data: { user } },
+    { success: true, data: { user, redirectTo } },
     { status: 200 }
   );
   attachAuthCookies(response, tokens);
+  response.cookies.delete(OAUTH_NEXT_COOKIE);
+  response.cookies.delete(OAUTH_PENDING_COOKIE);
   return response;
 }

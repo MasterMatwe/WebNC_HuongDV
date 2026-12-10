@@ -47,7 +47,7 @@ export function PaymentReceiptModal({
           - Print mode: crisp pure black/dark-ink typography on white paper (see @media print in globals.css) */}
       <div className="anstay-printable-receipt max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#dfd5c3] bg-[#fffdf9] shadow-2xl dark:border-[#2a3b34] dark:bg-[#131917] dark:shadow-black/70">
         {/* Branded header banner */}
-        <div className="anstay-receipt-header flex items-start justify-between gap-4 bg-gradient-to-r from-[#1f4d3a] to-[#2a624b] px-6 py-5 text-white dark:from-[#0f2920] dark:to-[#183d2f]">
+        <div className="anstay-receipt-header flex items-start justify-between gap-4 bg-linear-to-r from-[#1f4d3a] to-[#2a624b] px-6 py-5 text-white dark:from-[#0f2920] dark:to-[#183d2f]">
           <div>
             <AnStayLogo size="sm" showWordmark showTagline inverted />
             <p className="anstay-receipt-subtitle mt-2 text-[11px] font-medium tracking-wide text-emerald-100/85 uppercase">

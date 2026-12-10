@@ -13,7 +13,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
       <div className="grid overflow-hidden rounded-3xl border border-stone-200/90 bg-white shadow-xl shadow-stone-200/50 lg:grid-cols-12">
         {/* Left hospitality inspiration panel */}
-        <div className="relative hidden flex-col justify-between bg-gradient-to-br from-[#1f4d3a] via-[#265f47] to-[#163628] p-10 text-white lg:col-span-5 lg:flex">
+        <div className="relative hidden flex-col justify-between bg-linear-to-br from-[#1f4d3a] via-[#265f47] to-[#163628] p-10 text-white lg:col-span-5 lg:flex">
           <div className="absolute inset-0 opacity-15 pointer-events-none">
             <div className="absolute -top-16 -right-16 h-64 w-64 rounded-full bg-[#e8a87c] blur-3xl" />
             <div className="absolute bottom-8 -left-16 h-56 w-56 rounded-full bg-emerald-300 blur-3xl" />

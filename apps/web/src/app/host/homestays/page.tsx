@@ -365,8 +365,15 @@ export default function HostHomestaysPage() {
     setAmenities(
       homestay.amenities?.length ? homestay.amenities : ['wifi', 'kitchen', 'ac']
     );
-    setImages(homestay.images || []);
-    setCoverImageUrl(homestay.coverImageUrl || homestay.images?.[0] || '');
+    const existingImages = Array.isArray(homestay.images) ? [...homestay.images] : [];
+    if (
+      homestay.coverImageUrl &&
+      !existingImages.includes(homestay.coverImageUrl)
+    ) {
+      existingImages.unshift(homestay.coverImageUrl);
+    }
+    setImages(existingImages);
+    setCoverImageUrl(homestay.coverImageUrl || existingImages[0] || '');
     setAutoSavedAt(null);
     setError(null);
     setSuccessMsg(null);
@@ -416,7 +423,7 @@ export default function HostHomestaysPage() {
       highlightTag,
       amenities,
       images,
-      coverImageUrl: coverImageUrl || images[0] || undefined,
+      coverImageUrl: coverImageUrl || images[0] || '',
     };
 
     try {
@@ -1016,7 +1023,7 @@ export default function HostHomestaysPage() {
                 }`}
               >
                 <div
-                  className={`relative flex h-36 flex-col justify-between bg-gradient-to-br ${h.coverGradient} p-4 text-white overflow-hidden`}
+                  className={`relative flex h-36 flex-col justify-between bg-linear-to-br ${h.coverGradient} p-4 text-white overflow-hidden`}
                 >
                   {(h.coverImageUrl || h.images?.[0]) && (
                     <>
@@ -1026,7 +1033,7 @@ export default function HostHomestaysPage() {
                         alt={h.title}
                         className="absolute inset-0 h-full w-full object-cover"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/20 to-black/25" />
+                      <div className="absolute inset-0 bg-linear-to-t from-black/65 via-black/20 to-black/25" />
                     </>
                   )}
                   <div className="relative z-10 flex items-center justify-between gap-2">

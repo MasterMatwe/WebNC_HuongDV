@@ -11,6 +11,7 @@ interface IndexedHomestay {
   homestay: Homestay;
   searchText: string;
   normalizedCity: string;
+  amenitySet: Set<string>;
 }
 
 function normalizeVietnamese(input: string): string {
@@ -31,6 +32,7 @@ export class SearchService {
   private readonly bookingServiceUrl =
     process.env.BOOKING_SERVICE_URL || 'http://localhost:4004';
   private readonly catalogCacheKey = 'catalog:indexed_homestays';
+  private readonly destinationsCacheKey = 'catalog:destinations';
   private readonly catalogTtlMs = 30_000;
   private inflightCatalogLoad: Promise<IndexedHomestay[]> | null = null;
 
@@ -47,56 +49,31 @@ export class SearchService {
     query: HomestaySearchQuery
   ): Promise<HomestaySearchResponse> {
     const { items: indexedCatalog, fromCache } = await this.loadCatalog();
-    let matches = indexedCatalog;
+    const needle = query.q?.trim() ? normalizeVietnamese(query.q) : null;
+    const cityNeedle = query.city?.trim()
+      ? normalizeVietnamese(query.city)
+      : null;
+    const requiredAmenities =
+      query.amenities && query.amenities.length > 0 ? query.amenities : null;
 
-    // 1. Keyword search (pre-indexed accent-insensitive search text)
-    if (query.q && query.q.trim()) {
-      const needle = normalizeVietnamese(query.q);
-      matches = matches.filter((entry) => entry.searchText.includes(needle));
+    // Single-pass filtering avoids allocating intermediate arrays
+    let results: Homestay[] = [];
+    for (const entry of indexedCatalog) {
+      const h = entry.homestay;
+      if (needle && !entry.searchText.includes(needle)) continue;
+      if (cityNeedle && entry.normalizedCity !== cityNeedle) continue;
+      if (query.category && h.category !== query.category) continue;
+      if (query.guests && query.guests > 0 && h.maxGuests < query.guests) continue;
+      if (query.minPrice !== undefined && h.pricePerNight < query.minPrice) continue;
+      if (query.maxPrice !== undefined && h.pricePerNight > query.maxPrice) continue;
+      if (
+        requiredAmenities &&
+        !requiredAmenities.every((amenity) => entry.amenitySet.has(amenity))
+      ) {
+        continue;
+      }
+      results.push(h);
     }
-
-    // 2. City filter
-    if (query.city && query.city.trim()) {
-      const cityNeedle = normalizeVietnamese(query.city);
-      matches = matches.filter((entry) => entry.normalizedCity === cityNeedle);
-    }
-
-    // 3. Category filter
-    if (query.category) {
-      matches = matches.filter(
-        (entry) => entry.homestay.category === query.category
-      );
-    }
-
-    // 4. Guests capacity filter
-    if (query.guests && query.guests > 0) {
-      matches = matches.filter(
-        (entry) => entry.homestay.maxGuests >= query.guests!
-      );
-    }
-
-    // 5. Price range filter
-    if (query.minPrice !== undefined) {
-      matches = matches.filter(
-        (entry) => entry.homestay.pricePerNight >= query.minPrice!
-      );
-    }
-    if (query.maxPrice !== undefined) {
-      matches = matches.filter(
-        (entry) => entry.homestay.pricePerNight <= query.maxPrice!
-      );
-    }
-
-    // 6. Amenities filter (must match all selected amenities)
-    if (query.amenities && query.amenities.length > 0) {
-      matches = matches.filter((entry) =>
-        query.amenities!.every((amenity) =>
-          entry.homestay.amenities.includes(amenity)
-        )
-      );
-    }
-
-    let results = matches.map((entry) => entry.homestay);
 
     // 7. Date availability filter via Booking Service
     let availabilityChecked = false;
@@ -142,6 +119,13 @@ export class SearchService {
   }
 
   async getDestinations(): Promise<DestinationSummary[]> {
+    const cached = this.cache.get<DestinationSummary[]>(
+      this.destinationsCacheKey
+    );
+    if (cached) {
+      return cached;
+    }
+
     const { items } = await this.loadCatalog();
     const map = new Map<string, DestinationSummary>();
 
@@ -159,7 +143,11 @@ export class SearchService {
       }
     }
 
-    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+    const destinations = Array.from(map.values()).sort(
+      (a, b) => b.count - a.count
+    );
+    this.cache.set(this.destinationsCacheKey, destinations, this.catalogTtlMs);
+    return destinations;
   }
 
   getDiagnostics() {
@@ -192,6 +180,7 @@ export class SearchService {
         const indexed: IndexedHomestay[] = rawItems.map((homestay) => ({
           homestay,
           normalizedCity: normalizeVietnamese(homestay.city),
+          amenitySet: new Set(homestay.amenities),
           searchText: normalizeVietnamese(
             `${homestay.title} ${homestay.subtitle} ${homestay.city} ${homestay.address} ${homestay.highlightTag} ${homestay.description}`
           ),

@@ -89,10 +89,7 @@ export class RealtimeService {
       // Personal room for notifications & direct chat updates
       socket.join(`user:${user.userId}`);
 
-      // Send current online user snapshot to this client & broadcast update
-      socket.emit('presence:update', {
-        onlineUserIds: this.getOnlineUserIds(),
-      });
+      // Broadcast updated online user snapshot to all connected clients (including this socket)
       this.io?.emit('presence:update', {
         onlineUserIds: this.getOnlineUserIds(),
       });

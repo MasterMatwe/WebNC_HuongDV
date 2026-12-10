@@ -5,10 +5,12 @@ import { OAuthProviderStatus } from '@homestay/shared-types';
 
 interface SocialLoginButtonsProps {
   actionLabel?: 'Đăng nhập' | 'Đăng ký';
+  nextUrl?: string;
 }
 
 export function SocialLoginButtons({
   actionLabel = 'Đăng nhập',
+  nextUrl,
 }: SocialLoginButtonsProps) {
   const [providers, setProviders] = useState<OAuthProviderStatus[]>([
     { provider: 'google', label: 'Google', enabled: true, mode: 'demo' },
@@ -35,6 +37,14 @@ export function SocialLoginButtons({
   const getMode = (name: 'google' | 'facebook') =>
     providers.find((p) => p.provider === name)?.mode ?? 'demo';
 
+  const buildStartHref = (name: 'google' | 'facebook') => {
+    const base = `/api/auth/oauth/${name}/start`;
+    if (nextUrl && nextUrl.startsWith('/') && !nextUrl.startsWith('//')) {
+      return `${base}?next=${encodeURIComponent(nextUrl)}`;
+    }
+    return base;
+  };
+
   return (
     <div className="space-y-3">
       <div className="relative my-5">
@@ -50,7 +60,7 @@ export function SocialLoginButtons({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <a
-          href="/api/auth/oauth/google/start"
+          href={buildStartHref('google')}
           className="group relative flex items-center justify-center gap-2.5 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 shadow-xs transition-all hover:border-stone-300 hover:bg-stone-50"
         >
           <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
@@ -80,7 +90,7 @@ export function SocialLoginButtons({
         </a>
 
         <a
-          href="/api/auth/oauth/facebook/start"
+          href={buildStartHref('facebook')}
           className="group relative flex items-center justify-center gap-2.5 rounded-xl border border-[#1877F2]/25 bg-[#1877F2]/5 px-4 py-2.5 text-sm font-semibold text-[#1877F2] shadow-xs transition-all hover:border-[#1877F2]/40 hover:bg-[#1877F2]/10"
         >
           <svg

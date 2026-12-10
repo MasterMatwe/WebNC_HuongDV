@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ApiSuccessResponse, OAuthStartResponse } from '@homestay/shared-types';
 import { callGateway } from '@/lib/bff-client';
+import {
+  attachOAuthTempCookie,
+  OAUTH_NEXT_COOKIE,
+  sanitizeRelativePath,
+} from '@/lib/cookies';
 
 export async function GET(
   request: NextRequest,
@@ -8,6 +13,8 @@ export async function GET(
 ) {
   const { provider } = await context.params;
   const origin = request.nextUrl.origin;
+  const rawNext = request.nextUrl.searchParams.get('next');
+  const safeNext = rawNext ? sanitizeRelativePath(rawNext, '') : '';
 
   const result = await callGateway<ApiSuccessResponse<OAuthStartResponse>>(
     `/api/v1/auth/oauth/${encodeURIComponent(provider)}/start?baseWebUrl=${encodeURIComponent(origin)}`,
@@ -20,5 +27,9 @@ export async function GET(
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.redirect(result.body.data.authorizationUrl);
+  const response = NextResponse.redirect(result.body.data.authorizationUrl);
+  if (safeNext) {
+    attachOAuthTempCookie(response, OAUTH_NEXT_COOKIE, safeNext);
+  }
+  return response;
 }

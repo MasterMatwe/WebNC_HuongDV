@@ -119,20 +119,26 @@ export class ReviewService {
       `[EVENT EMITTED] review.rating.submitted -> homestay=${saved.homestayId} rating=${saved.overallRating}`
     );
 
-    // Sync aggregated rating & reviewCount back to homestay-service so cards stay accurate
-    await this.syncHomestayRating(saved.homestayId);
+    // Sync aggregated rating & notify host concurrently
+    const sideEffects: Array<Promise<void>> = [
+      this.syncHomestayRating(saved.homestayId),
+    ];
 
     if (input.hostId && input.hostId !== author.userId) {
-      await this.pushNotification({
-        userId: input.hostId,
-        type: 'NEW_REVIEW',
-        title: `Đánh giá mới (${saved.overallRating}★)`,
-        message: `${author.userName} vừa đánh giá ${
-          input.homestayTitle || 'homestay của bạn'
-        }: "${input.comment.slice(0, 70)}${input.comment.length > 70 ? '...' : ''}"`,
-        link: `/homestays/${saved.homestayId}`,
-      });
+      sideEffects.push(
+        this.pushNotification({
+          userId: input.hostId,
+          type: 'NEW_REVIEW',
+          title: `Đánh giá mới (${saved.overallRating}★)`,
+          message: `${author.userName} vừa đánh giá ${
+            input.homestayTitle || 'homestay của bạn'
+          }: "${input.comment.slice(0, 70)}${input.comment.length > 70 ? '...' : ''}"`,
+          link: `/homestays/${saved.homestayId}`,
+        })
+      );
     }
+
+    await Promise.all(sideEffects);
 
     return saved;
   }
@@ -153,10 +159,10 @@ export class ReviewService {
       throw new NotFoundException('Không tìm thấy đánh giá này');
     }
 
-    // Ownership RBAC check: HOST may only reply to reviews on their own homestay
+    // Ownership RBAC check (fail-closed): HOST may only reply to reviews on their own homestay
     if (actor.role !== 'ADMIN') {
       const ownerHostId = await this.fetchHomestayHostId(existing.homestayId);
-      if (ownerHostId && ownerHostId !== actor.userId) {
+      if (!ownerHostId || ownerHostId !== actor.userId) {
         throw new ForbiddenException(
           'Bạn chỉ có thể phản hồi đánh giá thuộc homestay của mình'
         );

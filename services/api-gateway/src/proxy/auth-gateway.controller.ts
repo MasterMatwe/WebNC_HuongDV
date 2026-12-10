@@ -88,6 +88,31 @@ export class AuthGatewayController {
     return res.data;
   }
 
+  @Post('oauth/onboarding/inspect')
+  @HttpCode(HttpStatus.OK)
+  async inspectOAuthOnboarding(@Body() body: unknown) {
+    const res = await this.proxyService.forward({
+      serviceKey: 'auth',
+      path: '/auth/oauth/onboarding/inspect',
+      method: 'POST',
+      body,
+    });
+    return res.data;
+  }
+
+  @Post('oauth/onboarding/complete')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  async completeOAuthOnboarding(@Body() body: unknown) {
+    const res = await this.proxyService.forward({
+      serviceKey: 'auth',
+      path: '/auth/oauth/onboarding/complete',
+      method: 'POST',
+      body,
+    });
+    return res.data;
+  }
+
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(@Body() body: unknown) {

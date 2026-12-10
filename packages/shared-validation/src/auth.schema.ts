@@ -59,6 +59,19 @@ export const oauthCallbackSchema = z.object({
     .optional(),
 });
 
+export const oauthOnboardingInspectSchema = z.object({
+  onboardingToken: z.string().min(1, 'Thiếu mã xác thực phiên chọn vai trò'),
+});
+
+export const oauthOnboardingCompleteSchema = z.object({
+  onboardingToken: z.string().min(1, 'Thiếu mã xác thực phiên chọn vai trò'),
+  role: z.enum(['GUEST', 'HOST'], {
+    errorMap: () => ({
+      message: 'Vui lòng chọn vai trò Khách thuê hoặc Chủ Homestay',
+    }),
+  }),
+});
+
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1, 'Thiếu refresh token'),
 });
@@ -67,3 +80,9 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export type RegisterFormInput = z.infer<typeof registerFormSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type OAuthCallbackInput = z.infer<typeof oauthCallbackSchema>;
+export type OAuthOnboardingInspectInput = z.infer<
+  typeof oauthOnboardingInspectSchema
+>;
+export type OAuthOnboardingCompleteInput = z.infer<
+  typeof oauthOnboardingCompleteSchema
+>;

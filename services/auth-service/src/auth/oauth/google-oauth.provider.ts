@@ -23,7 +23,7 @@ export class GoogleOAuthProvider implements IOAuthProvider {
     return (
       process.env.GOOGLE_CALLBACK_URL ||
       'http://localhost:3000/api/auth/oauth/google/callback'
-    );
+    ).trim();
   }
 
   private isLiveConfigured(): boolean {
@@ -53,7 +53,7 @@ export class GoogleOAuthProvider implements IOAuthProvider {
     url.searchParams.set('response_type', 'code');
     url.searchParams.set('scope', 'openid email profile');
     url.searchParams.set('access_type', 'offline');
-    url.searchParams.set('prompt', 'consent');
+    url.searchParams.set('prompt', 'select_account');
     url.searchParams.set('state', state);
     return url.toString();
   }
@@ -78,17 +78,25 @@ export class GoogleOAuthProvider implements IOAuthProvider {
       };
     }
 
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        code,
-        client_id: this.clientId,
-        client_secret: this.clientSecret,
-        redirect_uri: this.callbackUrl,
-        grant_type: 'authorization_code',
-      }),
-    });
+    let tokenRes: Response;
+    try {
+      tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: this.clientId,
+          client_secret: this.clientSecret,
+          redirect_uri: this.callbackUrl,
+          grant_type: 'authorization_code',
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch {
+      throw new BadRequestException(
+        'Không thể kết nối tới Google để xác thực, vui lòng thử lại'
+      );
+    }
 
     if (!tokenRes.ok) {
       throw new BadRequestException('Không thể xác thực mã đăng nhập Google');
@@ -99,23 +107,35 @@ export class GoogleOAuthProvider implements IOAuthProvider {
       throw new BadRequestException('Google không trả về access token hợp lệ');
     }
 
-    const profileRes = await fetch(
-      'https://www.googleapis.com/oauth2/v2/userinfo',
-      {
-        headers: { Authorization: `Bearer ${tokenData.access_token}` },
-      }
-    );
+    let profileRes: Response;
+    try {
+      profileRes = await fetch(
+        'https://www.googleapis.com/oauth2/v2/userinfo',
+        {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` },
+          signal: AbortSignal.timeout(10000),
+        }
+      );
+    } catch {
+      throw new BadRequestException(
+        'Không thể kết nối tới Google để lấy hồ sơ người dùng'
+      );
+    }
 
     if (!profileRes.ok) {
       throw new BadRequestException('Không thể lấy thông tin hồ sơ từ Google');
     }
 
     const profile = (await profileRes.json()) as {
-      id: string;
+      id?: string;
       name?: string;
       email?: string;
       picture?: string;
     };
+
+    if (!profile.id) {
+      throw new BadRequestException('Google không trả về mã định danh tài khoản hợp lệ');
+    }
 
     return {
       provider: 'google',

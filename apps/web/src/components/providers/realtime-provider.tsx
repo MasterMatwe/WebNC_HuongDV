@@ -108,9 +108,11 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     };
   }, [userId, userFullName]);
 
+  const onlineUserSet = useMemo(() => new Set(onlineUserIds), [onlineUserIds]);
+
   const isUserOnline = useCallback(
-    (id?: string) => Boolean(id && onlineUserIds.includes(id)),
-    [onlineUserIds]
+    (id?: string) => Boolean(id && onlineUserSet.has(id)),
+    [onlineUserSet]
   );
 
   const value = useMemo(
